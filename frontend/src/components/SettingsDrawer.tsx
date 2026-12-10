@@ -15,15 +15,16 @@ export function SettingsDrawer({ onClose }: { onClose: () => void }) {
     void act(async () => { setS(await api.getSettings()); setHealth(await api.health()); });
   }, [api, act]);
 
+  const close = () => dialog.current?.close(); // closing the dialog returns focus to the gear
   const patch = (p: Partial<Settings>) => setS((v) => (v ? { ...v, ...p } : v));
-  const save = () => act(async () => { await api.saveSettings(s!); notify("Settings saved", "good"); onClose(); });
+  const save = () => act(async () => { await api.saveSettings(s!); notify("Settings saved", "good"); close(); });
 
   return (
-    <dialog ref={dialog} onClose={onClose} aria-label="Settings"
-      className="m-0 ml-auto h-full max-h-full w-full max-w-md bg-sheet p-5 text-ink backdrop:bg-black/40">
+    <dialog ref={dialog} onClose={onClose} aria-label="Settings" onClick={(e) => { if (e.target === dialog.current && e.clientX < dialog.current.getBoundingClientRect().left) close(); }}
+      className="drawer m-0 ml-auto h-full max-h-full w-full max-w-md bg-sheet p-5 text-ink border-l border-edge backdrop:bg-black/70">
       <div className="mb-4 flex items-center justify-between">
         <h2 className="text-2xl font-bold">Settings</h2>
-        <button className="icon-btn" aria-label="Close settings" onClick={onClose}><X size={18} /></button>
+        <button className="icon-btn" aria-label="Close settings" onClick={close}><X size={18} /></button>
       </div>
       {!s ? <p className="text-soft">Loading…</p> : (
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
@@ -31,11 +32,11 @@ export function SettingsDrawer({ onClose }: { onClose: () => void }) {
             <input className="field mt-1 font-mono !text-xs" value={s.download_dir} onChange={(e) => patch({ download_dir: e.target.value })} />
           </label>
           <label className="block text-sm font-semibold">Downloads at the same time: {s.concurrency}
-            <input type="range" min={1} max={6} className="mt-1 w-full accent-[var(--blue)]" value={s.concurrency}
+            <input type="range" min={1} max={6} className="mt-1 w-full accent-[var(--accent)]" value={s.concurrency}
               onChange={(e) => patch({ concurrency: Number(e.target.value) })} />
           </label>
           <label className="flex items-center gap-2 text-sm font-semibold">
-            <input type="checkbox" className="size-4 accent-[var(--blue)]" checked={s.save_to_subfolders}
+            <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={s.save_to_subfolders}
               onChange={(e) => patch({ save_to_subfolders: e.target.checked })} />
             One folder per link
           </label>

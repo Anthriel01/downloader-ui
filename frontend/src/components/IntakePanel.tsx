@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ClipboardPaste, Download, FileText, X } from "lucide-react";
-import { extractUrls, hostOf } from "../domain/format";
+import { FileText } from "lucide-react";
+import { extractUrls } from "../domain/format";
 import type { CreateResult, Quality } from "../domain/types";
 import { useAction, useServices } from "../state/context";
 
 const QUALITIES: { value: Quality; label: string }[] = [
-  { value: "best", label: "Best" }, { value: "1080p", label: "1080p" }, { value: "720p", label: "720p" },
+  { value: "best", label: "Best quality" }, { value: "1080p", label: "1080p" }, { value: "720p", label: "720p" },
   { value: "480p", label: "480p" }, { value: "audio", label: "Audio only" },
 ];
 
@@ -38,6 +38,8 @@ export function IntakePanel() {
     if (urls.length && !busy) void run(async () => { report(await api.createJobs([text], quality)); setText(""); });
   };
   const upload = (file: File) => run(async () => report(await api.uploadList(file, quality)));
+  const latestUpload = useRef(upload);
+  latestUpload.current = upload;
 
   // Dropping a .txt anywhere queues every link in it; Ctrl+V outside a field fills the box.
   useEffect(() => {
@@ -55,7 +57,7 @@ export function IntakePanel() {
       const file = e.dataTransfer!.files[0];
       if (file) {
         if (!file.name.toLowerCase().endsWith(".txt")) return notify("Drop a .txt file with one link per line", "bad");
-        void upload(file);
+        void latestUpload.current(file);
       } else {
         const dropped = e.dataTransfer!.getData("text/uri-list") || e.dataTransfer!.getData("text/plain");
         setText((t) => append(t, dropped));
@@ -78,57 +80,29 @@ export function IntakePanel() {
       window.removeEventListener("drop", drop);
       window.removeEventListener("paste", paste);
     };
-  });
-
-  const fromClipboard = () => act(async () => {
-    const data = await navigator.clipboard.readText();
-    if (!extractUrls(data).length) return notify("No link found on the clipboard", "bad");
-    setText((t) => append(t, data));
-  });
+  }, [notify]);
 
   return (
     <section aria-label="Add links"
-      className={`rounded-2xl border-2 p-4 transition-colors sm:p-6 ${dragging ? "border-dashed border-blue bg-bluewash" : "border-blue bg-sheet"}`}>
-      <h1 className="text-3xl font-bold sm:text-[2.5rem] sm:leading-[1.05]">
-        {dragging ? "Let go to add them" : "Drop in a link, get every file behind it"}
-      </h1>
-      <p className="mt-2 max-w-[62ch] text-soft">
-        Videos, photos and each slide of a carousel come down separately. Paste as many links as you like, or drop a .txt list anywhere.
-      </p>
+      className={`rounded-2xl border p-2 focus-within:border-accent/60 ${dragging ? "border-dashed border-accent bg-accentwash" : "border-edge bg-sheet"}`}>
       <textarea
         ref={area} value={text} onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit(); } }}
-        rows={Math.min(8, Math.max(3, text.split("\n").length))} spellCheck={false} aria-label="Links"
-        placeholder={"https://www.instagram.com/p/...\nhttps://www.tiktok.com/@user/video/..."}
-        className="field mt-4 resize-y font-mono !text-[0.85rem] leading-relaxed"
+        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && urls.length) { e.preventDefault(); submit(); } }}
+        rows={Math.min(6, Math.max(1, text.split("\n").length))} spellCheck={false} aria-label="Links"
+        placeholder={dragging ? "Let go to add them" : "Paste a link, or drop a .txt list"}
+        className="block w-full resize-none bg-transparent px-3 py-2.5 text-base outline-none placeholder:text-soft"
       />
-      {urls.length > 0 && (
-        <ul className="mt-3 flex max-h-24 flex-wrap gap-1.5 overflow-auto" aria-label="Detected links">
-          {urls.map((u, i) => (
-            <li key={u} title={u} className="inline-flex items-center gap-1.5 rounded-full bg-bluewash py-1 pl-1 pr-3 text-xs font-medium">
-              <span className="grid size-5 place-items-center rounded-full bg-blue text-[0.65rem] font-semibold text-sheet">{i + 1}</span>
-              {hostOf(u)}
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <button className="btn btn-primary !min-h-11 !px-5" disabled={!urls.length || busy} onClick={submit}>
-          <Download size={18} /> {urls.length > 1 ? `Download ${urls.length} links` : "Download"}
+      <div className="flex flex-wrap items-center gap-2">
+        <button className="icon-btn" aria-label="Upload .txt list" title="Upload .txt list" disabled={busy} onClick={() => fileInput.current?.click()}>
+          <FileText size={18} />
         </button>
-        <button className="btn !min-h-11" disabled={busy} onClick={() => fileInput.current?.click()}>
-          <FileText size={17} /> Upload .txt list
+        <select aria-label="Quality" value={quality} onChange={(e) => setQuality(e.target.value as Quality)}
+          className="h-9 rounded-lg border border-edge bg-sheet px-2 text-sm text-soft">
+          {QUALITIES.map((q) => <option key={q.value} value={q.value}>{q.label}</option>)}
+        </select>
+        <button className="btn btn-primary ml-auto !min-w-32" disabled={!urls.length || busy} onClick={submit}>
+          {busy ? "Adding…" : urls.length > 1 ? `Download ${urls.length}` : "Download"}
         </button>
-        <button className="btn !min-h-11" onClick={() => void fromClipboard()}><ClipboardPaste size={17} /> Paste</button>
-        {text && <button className="icon-btn" aria-label="Clear the box" onClick={() => setText("")}><X size={18} /></button>}
-        <div role="radiogroup" aria-label="Quality" className="flex flex-wrap rounded-lg border border-edge p-0.5 sm:ml-auto">
-          {QUALITIES.map((q) => (
-            <button key={q.value} role="radio" aria-checked={quality === q.value} onClick={() => setQuality(q.value)}
-              className={`rounded-md px-2.5 py-1.5 text-xs font-medium ${quality === q.value ? "bg-ink text-sheet" : "text-soft hover:text-ink"}`}>
-              {q.label}
-            </button>
-          ))}
-        </div>
       </div>
       <input ref={fileInput} type="file" accept=".txt,text/plain" hidden
         onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ""; }} />

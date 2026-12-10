@@ -1,22 +1,28 @@
-import { createContext, useContext, useEffect, useState, useSyncExternalStore, useCallback, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { toast, Toaster } from "sonner";
 import type { Api } from "../ports";
 import { LiveStore } from "./LiveStore";
 
-export interface Toast { id: number; tone: "info" | "good" | "bad"; text: string }
-interface Services { api: Api; store: LiveStore; notify: (text: string, tone?: Toast["tone"]) => void }
+export type Tone = "info" | "good" | "bad";
+interface Services { api: Api; store: LiveStore; notify: (text: string, tone?: Tone) => void }
 
-const Ctx = createContext<(Services & { toasts: Toast[] }) | null>(null);
+const notify = (text: string, tone: Tone = "info") => {
+  if (tone === "good") toast.success(text);
+  else if (tone === "bad") toast.error(text);
+  else toast(text);
+};
+
+const Ctx = createContext<Services | null>(null);
 
 export function AppProvider({ api, children }: { api: Api; children: ReactNode }) {
   const [store] = useState(() => new LiveStore(api));
-  const [toasts, setToasts] = useState<Toast[]>([]);
-  const notify = useCallback((text: string, tone: Toast["tone"] = "info") => {
-    const id = Date.now() + Math.random();
-    setToasts((t) => [...t.slice(-3), { id, tone, text }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 6000);
-  }, []);
   useEffect(() => store.start(), [store]);
-  return <Ctx.Provider value={{ api, store, notify, toasts }}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={{ api, store, notify }}>
+      {children}
+      <Toaster theme="dark" position="bottom-right" />
+    </Ctx.Provider>
+  );
 }
 
 export function useServices() {
@@ -30,11 +36,7 @@ export function useLive() {
 }
 /** Wrap an action so failures become a readable toast. */
 export function useAction() {
-  const { notify } = useServices();
-  return useCallback(
-    async (fn: () => Promise<unknown>) => {
-      try { await fn(); } catch (e) { notify(e instanceof Error ? e.message : String(e), "bad"); }
-    },
-    [notify],
-  );
+  return useCallback(async (fn: () => Promise<unknown>) => {
+    try { await fn(); } catch (e) { notify(e instanceof Error ? e.message : String(e), "bad"); }
+  }, []);
 }

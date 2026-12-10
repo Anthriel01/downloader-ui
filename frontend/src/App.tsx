@@ -1,35 +1,29 @@
 import { useEffect, useState } from "react";
-import { ArrowDownToLine, Moon, Settings as Gear, Sun } from "lucide-react";
-import type { Quality } from "./domain/types";
+import { Settings as Gear } from "lucide-react";
+import logo from "../../assets/logo.jpg";
 import { SettingsDrawer } from "./components/SettingsDrawer";
+import { isActive, type Quality } from "./domain/types";
 import { DownloadsPage } from "./pages/DownloadsPage";
 import { ExtensionsPage } from "./pages/ExtensionsPage";
 import { useAction, useLive, useServices } from "./state/context";
 
 type Route = "downloads" | "extensions";
 const routeFromHash = (): Route => (location.hash === "#extensions" ? "extensions" : "downloads");
-const initialDark = () =>
-  (localStorage.getItem("theme") ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark";
 
 export default function App() {
-  const { api, store, notify, toasts } = useServices();
+  const { api, store, notify } = useServices();
   const { connected, jobs } = useLive();
   const act = useAction();
   const [route, setRoute] = useState<Route>(routeFromHash);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [dark, setDark] = useState(initialDark);
 
-  useEffect(() => {
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
-    localStorage.setItem("theme", dark ? "dark" : "light");
-  }, [dark]);
   useEffect(() => {
     const on = () => setRoute(routeFromHash());
     addEventListener("hashchange", on);
     return () => removeEventListener("hashchange", on);
   }, []);
 
-  const busy = jobs.filter((j) => j.status === "downloading" || j.status === "resolving" || j.status === "queued").length;
+  const busy = jobs.filter(isActive).length;
   useEffect(() => { document.title = busy ? `(${busy}) Downloader` : "Downloader"; }, [busy]);
 
   const queue = (urls: string[]) => act(async () => {
@@ -40,37 +34,25 @@ export default function App() {
   });
 
   return (
-    <div className="mx-auto min-h-screen max-w-5xl px-3 pb-16 sm:px-6">
-      <header className="flex flex-wrap items-center gap-3 py-4">
+    <div className="mx-auto min-h-screen max-w-3xl px-4 pb-16">
+      <header className="flex items-center gap-3 py-3">
         <a href="#" className="flex items-center gap-2 font-display text-xl font-bold">
-          <span className="grid size-9 place-items-center rounded-lg bg-ink text-sheet"><ArrowDownToLine size={19} /></span>
-          Downloader
+          {(jobs.length > 0 || route !== "downloads") && <img src={logo} alt="" width={64} height={64} className="size-14 sm:size-16" />}
+          <span className={jobs.length || route !== "downloads" ? "max-sm:sr-only" : ""}>Downloader</span>
         </a>
-        <nav aria-label="Main" className="ml-2 flex gap-1">
+        <nav aria-label="Main" className="ml-auto flex gap-1">
           {(["downloads", "extensions"] as Route[]).map((r) => (
             <a key={r} href={r === "downloads" ? "#" : "#extensions"} aria-current={route === r ? "page" : undefined}
-              className={`rounded-full px-3.5 py-1.5 text-sm font-semibold capitalize ${route === r ? "bg-sheet" : "text-soft hover:text-ink"}`}>
+              className={`rounded-lg px-3 py-1.5 text-sm font-medium capitalize ${route === r ? "bg-raise text-ink" : "text-soft hover:text-ink"}`}>
               {r}
             </a>
           ))}
         </nav>
-        <div className="ml-auto flex items-center gap-1">
-          {!connected && <span role="status" className="mr-2 text-xs font-semibold text-bad">Server not reachable, retrying</span>}
-          <button className="icon-btn" aria-label={dark ? "Use light theme" : "Use dark theme"} onClick={() => setDark(!dark)}>
-            {dark ? <Sun size={18} /> : <Moon size={18} />}
-          </button>
-          <button className="icon-btn" aria-label="Settings" onClick={() => setSettingsOpen(true)}><Gear size={18} /></button>
-        </div>
+        <button className="icon-btn" aria-label="Settings" onClick={() => setSettingsOpen(true)}><Gear size={18} /></button>
       </header>
+      {!connected && <p role="status" className="mb-3 text-sm text-bad">Server not reachable, retrying…</p>}
       <main>{route === "extensions" ? <ExtensionsPage onQueue={(u) => void queue(u)} /> : <DownloadsPage />}</main>
       {settingsOpen && <SettingsDrawer onClose={() => setSettingsOpen(false)} />}
-      <div aria-live="polite" className="fixed bottom-4 right-4 z-50 flex max-w-sm flex-col gap-2">
-        {toasts.map((t) => (
-          <p key={t.id} className={`rounded-lg border-l-4 bg-ink px-4 py-3 text-sm text-sheet shadow-lg ${t.tone === "bad" ? "border-bad" : t.tone === "good" ? "border-good" : "border-blue"}`}>
-            {t.text}
-          </p>
-        ))}
-      </div>
     </div>
   );
 }

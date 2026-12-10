@@ -1,4 +1,4 @@
-import { Download, FolderOpen, ListPlus, Square, Trash2 } from "lucide-react";
+import { CircleStop, Download, FolderOpen, ListPlus, Trash2 } from "lucide-react";
 import { formatBytes } from "../domain/format";
 import { isRunActive, type Run } from "../domain/types";
 import { useAction, useServices } from "../state/context";
@@ -31,7 +31,7 @@ export function RunCard({ run, onQueue }: { run: Run; onQueue: (urls: string[]) 
         )}
         {active ? (
           <button className="icon-btn" aria-label="Stop" title="Stop" onClick={() => void act(() => api.cancelRun(run.id))}>
-            <Square size={16} />
+            <CircleStop size={17} />
           </button>
         ) : (
           <button className="icon-btn" aria-label="Remove run" title="Remove run" onClick={() => void remove()}>
@@ -41,15 +41,15 @@ export function RunCard({ run, onQueue }: { run: Run; onQueue: (urls: string[]) 
       </header>
       <div className="mt-2"><ProgressBar value={run.progress} status={run.status} /></div>
       {active && run.message && <p className="mt-1.5 text-xs text-soft">{run.message}</p>}
-      {run.error && <p className="mt-2 rounded-lg border border-bad/40 px-3 py-2 text-sm text-bad">{run.error}</p>}
+      {run.error && <p className="mt-2 rounded-lg border border-bad/40 px-3 py-2 text-sm text-bad [overflow-wrap:anywhere]">{run.error}</p>}
       {view?.node}
       {run.artifacts.length > 0 && (
         <ul className="mt-3 flex flex-wrap gap-2">
           {run.artifacts.map((a) => (
-            <li key={a.index}>
-              <a className="btn" href={api.artifactUrl(run.id, a.index)} download>
-                <Download size={15} /> {a.name}
-                <span className="font-normal text-soft">{formatBytes(a.size_bytes)}</span>
+            <li key={a.index} className="min-w-0 max-w-full">
+              <a className="btn max-w-full" title={a.name} href={api.artifactUrl(run.id, a.index)} download>
+                <Download size={15} className="shrink-0" /> <span className="truncate">{a.name}</span>
+                <span className="shrink-0 font-normal text-soft">{formatBytes(a.size_bytes)}</span>
               </a>
             </li>
           ))}
@@ -58,7 +58,7 @@ export function RunCard({ run, onQueue }: { run: Run; onQueue: (urls: string[]) 
       {run.log.length > 0 && (
         <details className="mt-3 text-xs">
           <summary className="cursor-pointer font-medium text-soft">Log</summary>
-          <pre className="mt-2 max-h-48 overflow-auto rounded-lg bg-film p-3 font-mono text-white/85">{run.log.join("\n")}</pre>
+          <pre className="mt-2 max-h-48 overflow-auto rounded-lg bg-black p-3 font-mono text-white/85">{run.log.join("\n")}</pre>
         </details>
       )}
     </article>

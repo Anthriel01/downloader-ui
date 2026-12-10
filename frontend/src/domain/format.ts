@@ -9,6 +9,7 @@ export const formatSpeed = (bps: number | null) => (bps ? `${formatBytes(bps)}/s
 export function formatEta(s: number | null): string {
   if (s == null) return "";
   const m = Math.floor(s / 60), r = Math.round(s % 60);
+  if (m >= 60) return `${Math.floor(m / 60)}h ${m % 60}m left`;
   return m ? `${m}m ${r}s left` : `${r}s left`;
 }
 export function formatDuration(s: number | null): string {

@@ -16,7 +16,7 @@ export const resultViews: Record<string, (r: Result) => ResultView> = {
             {videos.map((v) => (
               <li key={v.index} className="flex gap-3 py-1.5">
                 <span className="w-8 shrink-0 text-right text-soft">{v.index}</span>
-                <a href={v.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate hover:text-blue">{v.title || v.url}</a>
+                <a href={v.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate hover:text-accent">{v.title || v.url}</a>
                 <span className="shrink-0 text-soft">{v.views_text}</span>
               </li>
             ))}

@@ -34,8 +34,8 @@ export function ExtensionsPage({ onQueue }: { onQueue: (urls: string[]) => void 
           const on = e.id === selected;
           return (
             <button key={e.id} onClick={() => setSelected(e.id)} aria-current={on ? "page" : undefined}
-              className={`flex gap-3 rounded-xl border-2 p-3 text-left ${on ? "border-blue bg-sheet" : "border-transparent bg-sheet/60 hover:bg-sheet"}`}>
-              <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${on ? "bg-blue text-sheet" : "bg-bluewash text-blue"}`}>
+              className={`flex gap-3 rounded-xl border-2 p-3 text-left ${on ? "border-accent bg-sheet" : "border-transparent bg-sheet/60 hover:bg-sheet"}`}>
+              <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${on ? "bg-accent text-sheet" : "bg-accentwash text-accent"}`}>
                 <Icon size={18} />
               </span>
               <span>
@@ -97,7 +97,7 @@ function Field({ field: f, value, onChange }: { field: ExtensionField; value: st
       <div className="mb-1 flex items-end justify-between">
         <label htmlFor={f.name} className="text-sm font-semibold">{f.label}</label>
         {f.type === "textarea" && (
-          <label className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-blue">
+          <label className="inline-flex cursor-pointer items-center gap-1 rounded text-xs font-medium text-accent focus-within:ring-2 focus-within:ring-accent">
             <Upload size={13} /> Load from .txt
             <input type="file" accept=".txt,text/plain" className="sr-only"
               onChange={async (e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) onChange(await file.text()); }} />

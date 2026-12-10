@@ -1,57 +1,66 @@
-import { Check, Download, Film, Image as ImageIcon, Music, TriangleAlert } from "lucide-react";
+import { useState } from "react";
+import { Download, Film, Image as ImageIcon, Music, TriangleAlert } from "lucide-react";
 import { formatBytes, formatDuration } from "../domain/format";
 import type { MediaItem } from "../domain/types";
 
 const KIND_ICON = { video: Film, image: ImageIcon, audio: Music };
+const PAGE = 21;
 
-/** One film frame per file, so a carousel reads as separate downloads. */
-export function FrameStrip({ items }: { items: MediaItem[] }) {
+export function Preview({ item, className }: { item: MediaItem; className: string }) {
+  const Icon = KIND_ICON[item.kind];
+  const src = item.thumbnail ?? (item.kind === "image" ? item.download_url : null);
   return (
-    <div className="film rounded-lg">
-      <ul className="flex gap-2 overflow-x-auto pb-0.5">
-        {items.map((it) => <Frame key={it.id} item={it} />)}
+    <span className={`relative grid shrink-0 place-items-center overflow-hidden bg-raise text-soft ${className}`}>
+      <Icon size={18} />
+      {src && (
+        <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" className="absolute inset-0 size-full object-cover"
+          onError={(e) => { e.currentTarget.style.display = "none"; }} />
+      )}
+    </span>
+  );
+}
+
+/** One tile per file, so a carousel reads as separate downloads. */
+export function FrameGrid({ items }: { items: MediaItem[] }) {
+  const [limit, setLimit] = useState(PAGE);
+  return (
+    <>
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
+        {items.slice(0, limit).map((it) => <Frame key={it.id} item={it} />)}
       </ul>
-    </div>
+      {items.length > limit && (
+        <button className="btn mt-2" onClick={() => setLimit(limit + PAGE)}>Show {Math.min(PAGE, items.length - limit)} more</button>
+      )}
+    </>
   );
 }
 
 function Frame({ item }: { item: MediaItem }) {
-  const Icon = KIND_ICON[item.kind];
-  const preview = item.thumbnail ?? (item.kind === "image" ? item.download_url : null);
   const meta = [formatDuration(item.duration_s), formatBytes(item.size_bytes)].filter(Boolean).join(", ");
-  return (
-    <li className="w-32 shrink-0" title={item.error ?? item.filename ?? item.title ?? ""}>
-      <div className="relative grid aspect-[4/5] place-items-center overflow-hidden rounded bg-white/10 text-white/60">
-        <Icon size={26} />
-        {preview && (
-          <img src={preview} alt="" loading="lazy" referrerPolicy="no-referrer"
-            className="absolute inset-0 size-full object-cover"
-            onError={(e) => { e.currentTarget.style.display = "none"; }} />
-        )}
-        <span className="absolute left-1 top-1 rounded bg-black/65 px-1.5 py-0.5 text-[0.65rem] font-semibold text-white">
-          {item.index}
+  const saveable = item.status === "done" && item.download_url;
+  const tile = (
+    <>
+      <Preview item={item} className="aspect-square w-full rounded-lg" />
+      <span className="absolute left-1 top-1 rounded bg-black/75 px-1.5 text-xs font-semibold">{item.index}</span>
+      {saveable && <span className="absolute right-1 top-1 grid size-6 place-items-center rounded-md bg-black/75 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"><Download size={13} /></span>}
+      {item.status === "failed" && (
+        <span className="absolute inset-0 grid place-items-center rounded-lg bg-black/70 text-bad"><TriangleAlert size={20} /></span>
+      )}
+      {item.status === "downloading" && (
+        <span className="absolute inset-x-1 bottom-1 h-1 overflow-hidden rounded-full bg-black/70">
+          <span className="block h-full bg-accent transition-[width]" style={{ width: `${item.progress}%` }} />
         </span>
-        {item.status === "done" && item.download_url && (
-          <>
-            <span className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-[#00795f] text-white">
-              <Check size={12} strokeWidth={3} />
-            </span>
-            <a href={item.download_url} download aria-label={`Save file ${item.index}`}
-              className="absolute inset-x-1 bottom-1 flex items-center justify-center gap-1 rounded bg-white/95 py-1.5 text-xs font-semibold text-[#131b33] hover:bg-white">
-              <Download size={13} /> Save
-            </a>
-          </>
-        )}
-        {item.status === "failed" && (
-          <span className="absolute inset-0 grid place-items-center bg-[#c62b39]/85 text-white"><TriangleAlert size={22} /></span>
-        )}
-        {item.status === "downloading" && (
-          <span className="absolute inset-x-1 bottom-1 h-1.5 overflow-hidden rounded-full bg-black/50">
-            <span className="block h-full bg-white transition-[width]" style={{ width: `${item.progress}%` }} />
-          </span>
-        )}
-      </div>
-      <p className="mt-1 truncate text-center text-[0.68rem] text-white/70">{meta || item.kind}</p>
+      )}
+    </>
+  );
+  return (
+    <li title={item.error ?? item.filename ?? item.title ?? ""}>
+      {saveable ? (
+        <a href={item.download_url!} download aria-label={`Save file ${item.index}`} className="group relative block rounded-lg transition-transform duration-150 ease-out active:scale-[0.97]">{tile}</a>
+      ) : (
+        <div className="relative">{tile}</div>
+      )}
+      <p className="mt-1 truncate text-center text-xs text-soft">{meta || item.kind}</p>
     </li>
   );
 }
