@@ -1,0 +1,27 @@
+﻿# images (assets/ exempt)
+*.png
+!assets/**/*.png
+# secrets
+.env*
+*.key
+*.pem
+secrets.*
+*.local.json
+cookies*.txt
+*cookies*.txt
+# personal / downloads
+downloads/
+data/
+*.db
+*.sqlite
+# general
+node_modules/
+__pycache__/
+.venv/
+dist/
+build/
+*.log
+.pytest_cache/
+.ruff_cache/
+.vite/
+backend/app/static/

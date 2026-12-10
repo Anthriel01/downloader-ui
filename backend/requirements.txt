@@ -1,0 +1,9 @@
+fastapi==0.166.0
+uvicorn[standard]==0.56.0
+yt-dlp==2026.12.6
+gallery-dl==1.32.22
+requests==2.34.2
+python-multipart==0.0.34
+pydantic==2.14.4
+pytest==9.2.0
+httpx==0.29.0
