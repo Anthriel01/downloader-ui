@@ -1,4 +1,4 @@
-import type { CreateResult, ExtensionManifest, Health, Job, Quality, Run, Settings } from "../domain/types";
+import type { CreateResult, ExtensionManifest, Health, Job, Probe, Quality, Run, Settings } from "../domain/types";
 import type { Api, EventHandlers } from "../ports";
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
@@ -32,6 +32,8 @@ export class HttpApi implements Api {
   clearFinished = () => req<void>("/jobs?finished=true", send("DELETE"));
   openFolder = (id: string) => req<void>(`/jobs/${id}/open-folder`, send("POST"));
   zipUrl = (ids: string[]) => (ids.length === 1 ? `/api/jobs/${ids[0]}/zip` : `/api/zip?job_ids=${ids.join(",")}`);
+
+  probe = (url: string) => req<Probe>("/probe", send("POST", { url }));
 
   getSettings = () => req<Settings>("/settings");
   saveSettings = (s: Settings) => req<Settings>("/settings", send("PUT", s));

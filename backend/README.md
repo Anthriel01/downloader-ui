@@ -12,7 +12,7 @@ python -m venv .venv
 .\.venv\Scripts\python -m pytest                                 # tests, no network
 ```
 
-ffmpeg must be on PATH, or set `MG_FFMPEG`. It is used to merge video and audio and to extract audio.
+ffmpeg (with ffprobe) must be on PATH, or set `MG_FFMPEG` (the exe or its folder). It is used to merge video and audio, to extract audio and to cut clips.
 If `app/static/index.html` exists (the built frontend), it is served at `/` with SPA fallback.
 API docs are at `/api/docs`. In dev, Vite on :5173 proxies `/api` to :8787.
 
@@ -45,10 +45,11 @@ API docs are at `/api/docs`. In dev, Vite on :5173 proxies `/api` to :8787.
 app/
   domain/      pure dataclasses + enums + error vocabulary (no I/O)
   ports/       typing.Protocol interfaces (Extractor, JobRepository, RunRepository, EventPublisher, ...)
-  adapters/    yt-dlp, gallery-dl, sqlite/in-memory repos, JSON settings, SSE broker, Explorer opener
+  adapters/    yt-dlp, gallery-dl, sqlite/in-memory repos, JSON settings, SSE broker, Explorer opener,
+               ffmpeg cutter, yt-dlp prober + section downloader (child process)
   services/    ExtractorRegistry, LinkParser, JobRunner, JobService, DownloadWorker, ZipService,
-               ThumbnailService, ExtensionRegistry, ExtensionRunService
-  extensions/  popular-videos, speech-dataset (logic copied from the user's scripts)
+               ThumbnailService, ExtensionRegistry, ExtensionRunService, ProbeService, JobItemFileLookup
+  extensions/  popular-videos, speech-dataset (logic copied from the user's scripts), video-cut
   shared/      Windows-safe filename helpers
   api/         thin routers + LocalOnlyGuard middleware
   container.py composition root (the only place that names concrete adapters)
@@ -86,9 +87,12 @@ app/
 - **Retry:** keeps items that are already done (if their file still exists) and only redoes the rest.
 - **Playlists:** `watch?v=X&list=Y` is treated as one video. Only pure playlist or channel URLs expand.
 - **Settings checks:** `PUT /api/settings` returns 422 for a missing `cookies_file` or an unwritable `download_dir`. All validation errors return `{"detail": "<readable text>"}`.
-- **Extensions:** number fields must be whole numbers. `speech-dataset` returns 409 while another active run uses the same `output_name`. Its result also includes `invalid_lines`.
+- **Extensions:** number fields must be whole numbers unless the field has `integer: false`; NaN/Infinity are always refused. `select` fields accept only their `options`. `speech-dataset` returns 409 while another active run uses the same `output_name`. Its result also includes `invalid_lines`.
+- **Video cut (`video-cut` extension):** see SPEC for params/result. Item source: ffmpeg on the finished file (found through the `MediaFileLookup` port, same folder check as the file endpoint), written to a hidden `clips/.cut-*` temp file and moved to a free name, so the original and existing clips are never overwritten. Link source: a metadata probe first (title, duration, live check), then `python -m yt_dlp --download-sections ... [--force-keyframes-at-cuts]` in a child process, preferring H.264 up to 1080p; ffmpeg `-progress` lines give real progress, and cancel kills the whole process tree (`taskkill /T`) and removes the temp folder. A failed section download (except login/private/geo/not-found/rate-limit/...) falls back to a full download plus a local trim. `precise` re-encodes (libx264 veryfast CRF 20, yuv420p, AAC 192k, faststart); `fast` stream-copies and starts at the previous keyframe.
+- **Probe:** `POST /api/probe` reads metadata with yt-dlp (no download, playlists refused, cookies from Settings). Errors are `{detail, code}`: 422 for a bad or unusable link, 502 for site/network failures.
+- **Range requests:** item files and run artifacts are served with `Accept-Ranges: bytes` and answer `Range` with 206, so a `<video>` element can seek.
 - **Errors:** library errors are mapped to readable messages in `domain/errors.py`: login required, private, geo-blocked, unsupported, rate limited, not found, network, disk full, and so on.
-- **API additions** beyond SPEC (nothing in SPEC was changed): the two thumbnail endpoints above, and `/api/docs`.
+- **API additions** beyond the original SPEC: the two thumbnail endpoints above, `/api/docs`, `POST /api/probe` and the `video-cut` extension (both documented in SPEC).
 
 ## Adding an Extractor (new site)
 
@@ -105,7 +109,10 @@ Nothing else changes.
 ## Adding an Extension
 
 1. Create a class with a `manifest` property (`ExtensionManifest` with `ExtensionField`s) and a method `run(params, ctx) -> dict`.
-   - `params` arrive already validated: defaults, required, min/max.
+   - `params` arrive already validated: defaults, required, min/max, number/select types.
+   - Optional `validate_params(params) -> params` for rules across fields (runs before the run is created; `ValueError` -> HTTP 422).
+   - Optional `conflict_key(params) -> str | None`: active runs with the same key are refused with 409.
+   - Need other data (e.g. a job's file)? Inject a small port in the constructor, as `video-cut` does with `MediaFileLookup`.
    - `ctx` offers `log(msg)`, `progress(pct)`, `add_artifact(path)` and `cancelled()`.
    - On cancellation, raise `OperationCancelled`.
    - Write output under `Settings.download_dir`. Artifacts outside it are not served.

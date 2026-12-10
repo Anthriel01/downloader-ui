@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .adapters import (
+    FfmpegCutter,
     GalleryDlExtractor,
     InMemoryJobRepository,
     InMemoryRunRepository,
@@ -24,14 +25,17 @@ from .adapters import (
     SystemClock,
     WindowsFileOpener,
     YtDlpExtractor,
+    YtDlpProber,
+    YtDlpSectionDownloader,
 )
 from .adapters.gallerydl_extractor import MIXED_POST_PATTERN
 from .config import Config
-from .extensions import PopularVideosExtension, SpeechDatasetExtension
+from .extensions import PopularVideosExtension, SpeechDatasetExtension, VideoCutExtension
 from .ports import (
     Clock,
     FileOpener,
     JobRepository,
+    MediaProber,
     RunRepository,
     SettingsStore,
 )
@@ -40,9 +44,11 @@ from .services import (
     ExtensionRegistry,
     ExtensionRunService,
     ExtractorRegistry,
+    JobItemFileLookup,
     JobRunner,
     JobService,
     LinkParser,
+    ProbeService,
     SettingsService,
     SystemInfoService,
     ThumbnailService,
@@ -71,6 +77,7 @@ class Container:
     run_service: ExtensionRunService
     settings_service: SettingsService
     system_info: SystemInfoService
+    probe_service: ProbeService
     heartbeat_s: float = 15.0
     extra: dict[str, Any] = field(default_factory=dict)
 
@@ -107,7 +114,7 @@ def _run_repository(cfg: Config) -> RunRepository:
 def assemble(cfg: Config, *, settings: SettingsStore, jobs_repo: JobRepository, runs_repo: RunRepository,
              extractors: ExtractorRegistry, opener: FileOpener, extensions: ExtensionRegistry | None = None,
              thumbnail_fetcher=None, broker: SseEventBroker | None = None,
-             progress_interval: float = 0.3) -> Container:
+             progress_interval: float = 0.3, prober: MediaProber | None = None) -> Container:
     """Wire services from given ports. Used by ``build_container`` and by tests (with fakes)."""
     broker = broker or SseEventBroker()
     parser = LinkParser()
@@ -125,6 +132,7 @@ def assemble(cfg: Config, *, settings: SettingsStore, jobs_repo: JobRepository, 
         run_service=ExtensionRunService(extensions, runs_repo, broker, settings, opener),
         settings_service=SettingsService(settings),
         system_info=SystemInfoService(cfg.ffmpeg_location),
+        probe_service=ProbeService(prober or YtDlpProber(cfg.ffmpeg_location), settings),
     )
 
 
@@ -143,12 +151,17 @@ def build_container(cfg: Config | None = None) -> Container:
     extractors.register(GalleryDlExtractor(exclude_pattern=MIXED_POST_PATTERN,  # 3rd: other image galleries
                                            video_delegate=ytdlp))                # (mixed posts already tried)
 
+    jobs_repo = _job_repository(cfg)
+    prober = YtDlpProber(cfg.ffmpeg_location)
     extensions = ExtensionRegistry()
     extensions.register(PopularVideosExtension(settings))
     extensions.register(SpeechDatasetExtension(settings, ffmpeg_location=cfg.ffmpeg_location))
+    extensions.register(VideoCutExtension(settings, lookup=JobItemFileLookup(jobs_repo), prober=prober,
+                                          downloader=YtDlpSectionDownloader(cfg.ffmpeg_location),
+                                          cutter=FfmpegCutter(cfg.ffmpeg_location)))
 
     if not (cfg.ffmpeg_location or shutil.which("ffmpeg")):
         log.warning("ffmpeg not found on PATH: merging formats / audio extraction will fail")
 
-    return assemble(cfg, settings=settings, jobs_repo=_job_repository(cfg), runs_repo=_run_repository(cfg),
-                    extractors=extractors, opener=WindowsFileOpener(), extensions=extensions)
+    return assemble(cfg, settings=settings, jobs_repo=jobs_repo, runs_repo=_run_repository(cfg),
+                    extractors=extractors, opener=WindowsFileOpener(), extensions=extensions, prober=prober)

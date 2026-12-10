@@ -1,6 +1,7 @@
 """Domain model for the extension (plugin) system. No I/O."""
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field, fields
 from enum import Enum
 from typing import Any
@@ -14,16 +15,20 @@ LOG_LIMIT = 200
 class ExtensionField:
     name: str
     label: str
-    type: str  # "text" | "url" | "number" | "textarea"
+    type: str  # "text" | "url" | "number" | "textarea" | "select"
     required: bool = False
     default: str | int | float | None = None
     help: str | None = None
     min: float | None = None
     max: float | None = None
     placeholder: str | None = None
+    integer: bool = True  # number fields only: False allows fractions (e.g. seconds)
+    options: tuple[str, ...] | None = None  # select fields only: allowed values
 
     def to_public(self) -> dict[str, Any]:
-        return {f.name: getattr(self, f.name) for f in fields(self)}
+        out = {f.name: getattr(self, f.name) for f in fields(self)}
+        out["options"] = list(self.options) if self.options is not None else None
+        return out
 
 
 @dataclass(frozen=True)
@@ -54,19 +59,26 @@ class ExtensionManifest:
                     raise ValueError(f"'{f.label}' is required")
                 value = f.default
             if f.type == "number" and value is not None:
+                kind = "a whole number" if f.integer else "a number"
                 if isinstance(value, bool):
-                    raise ValueError(f"'{f.label}' must be a whole number")
+                    raise ValueError(f"'{f.label}' must be {kind}")
                 try:
                     num = float(value)
                 except (TypeError, ValueError):
-                    raise ValueError(f"'{f.label}' must be a whole number") from None
-                if not num.is_integer():  # all number fields are counts
+                    raise ValueError(f"'{f.label}' must be {kind}") from None
+                if not math.isfinite(num):  # NaN / Infinity (JSON parsers accept them)
+                    raise ValueError(f"'{f.label}' must be {kind}")
+                if f.integer and not num.is_integer():
                     raise ValueError(f"'{f.label}' must be a whole number")
                 if f.min is not None and num < f.min:
                     raise ValueError(f"'{f.label}' must be at least {f.min:g}")
                 if f.max is not None and num > f.max:
                     raise ValueError(f"'{f.label}' must be at most {f.max:g}")
-                value = int(num) if num.is_integer() else num
+                value = int(num) if f.integer else num
+            elif f.type == "select" and value is not None:
+                value = str(value)
+                if f.options is not None and value not in f.options:
+                    raise ValueError(f"'{f.label}' must be one of: {', '.join(f.options)}")
             elif value is not None:
                 value = str(value)
                 if f.type == "textarea" and f.required and not value.strip():

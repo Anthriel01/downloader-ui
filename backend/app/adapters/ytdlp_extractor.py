@@ -133,6 +133,23 @@ def quality_template(template: str, quality: Quality, in_playlist: bool) -> str:
     return template
 
 
+def base_opts(cookies_browser: str, cookies_file: str, logger: _Logger,
+              ffmpeg_location: str | None = None) -> dict[str, Any]:
+    """Options shared by every in-process yt-dlp call (quiet, retries, cookies, ffmpeg)."""
+    o: dict[str, Any] = {
+        "quiet": True, "no_warnings": True, "noprogress": True, "logger": logger,
+        "socket_timeout": 30, "retries": 5, "fragment_retries": 5, "extractor_retries": 2,
+        "windowsfilenames": True, "noplaylist": False, "color": {"stdout": "never", "stderr": "never"},
+    }
+    if cookies_file and Path(cookies_file).is_file():
+        o["cookiefile"] = cookies_file
+    elif cookies_browser:
+        o["cookiesfrombrowser"] = (cookies_browser, None, None, None)
+    if ffmpeg_location:
+        o["ffmpeg_location"] = ffmpeg_location
+    return o
+
+
 class YtDlpExtractor:
     name = "yt-dlp"
 
@@ -141,18 +158,7 @@ class YtDlpExtractor:
 
     # ------------------------------------------------------------------ helpers
     def _base_opts(self, cookies_browser: str, cookies_file: str, logger: _Logger) -> dict[str, Any]:
-        o: dict[str, Any] = {
-            "quiet": True, "no_warnings": True, "noprogress": True, "logger": logger,
-            "socket_timeout": 30, "retries": 5, "fragment_retries": 5, "extractor_retries": 2,
-            "windowsfilenames": True, "noplaylist": False, "color": {"stdout": "never", "stderr": "never"},
-        }
-        if cookies_file and Path(cookies_file).is_file():
-            o["cookiefile"] = cookies_file
-        elif cookies_browser:
-            o["cookiesfrombrowser"] = (cookies_browser, None, None, None)
-        if self._ffmpeg:
-            o["ffmpeg_location"] = self._ffmpeg
-        return o
+        return base_opts(cookies_browser, cookies_file, logger, self._ffmpeg)
 
     def supports(self, url: str) -> bool:
         return url.lower().startswith(("http://", "https://"))

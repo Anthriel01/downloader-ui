@@ -416,7 +416,7 @@ def test_extensions_api(tmp):
         mans = client.get("/api/extensions").json()
         assert mans[0]["id"] == "slow"
         assert set(mans[0]["fields"][0]) == {"name", "label", "type", "required", "default", "help", "min", "max",
-                                             "placeholder"}
+                                             "placeholder", "integer", "options"}
         assert client.post("/api/extensions/slow/runs", json={"params": {}}).status_code == 422
         assert client.post("/api/extensions/nope/runs", json={"params": {}}).status_code == 404
         run = client.post("/api/extensions/slow/runs", json={"params": {"n": 2}}).json()

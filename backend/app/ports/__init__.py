@@ -12,7 +12,10 @@ from ..domain import (
     DownloadResult,
     ExtensionManifest,
     Job,
+    LocalMedia,
+    MediaInfo,
     MediaItem,
+    ProbeInfo,
     ResolvedSource,
     ResolveOptions,
     Run,
@@ -104,6 +107,37 @@ class ThumbnailFetcher(Protocol):
         """Return ``(body, content_type)``; raise on failure."""
 
 
+class MediaFileLookup(Protocol):
+    def find(self, job_id: str, item_id: str) -> LocalMedia | None:
+        """The finished file of a job item, or None (unknown, not done, or the file is gone)."""
+
+
+class MediaProber(Protocol):
+    def probe(self, url: str, *, cookies_browser: str = "", cookies_file: str = "") -> ProbeInfo:
+        """Read title/duration/... of one media link without downloading. Raises ExtractionError."""
+
+
+class MediaCutter(Protocol):
+    def inspect(self, path: Path) -> MediaInfo: ...
+
+    def cut(self, src: Path, dst: Path, start: float, end: float, *, precise: bool, audio_only: bool,
+            on_progress: Callable[[float], None], cancelled: Callable[[], bool]) -> None:
+        """Write ``src[start:end]`` to ``dst`` (format from its suffix). ``on_progress`` gets 0..1.
+        Raises OperationCancelled (partial ``dst`` removed) or DownloaderError."""
+
+
+class SectionDownloader(Protocol):
+    def download_section(self, url: str, start: float, end: float, dest_dir: Path, *, precise: bool,
+                         has_video: bool | None, cookies_browser: str, cookies_file: str,
+                         on_progress: Callable[[float], None], cancelled: Callable[[], bool]) -> Path:
+        """Download only ``start..end`` of ``url`` into ``dest_dir``; returns the file. Raises ExtractionError."""
+
+    def download_full(self, url: str, dest_dir: Path, *, has_video: bool | None, cookies_browser: str,
+                      cookies_file: str, on_progress: Callable[[float], None],
+                      cancelled: Callable[[], bool]) -> Path:
+        """Fallback: the whole media (best quality, mp4 preferred) into ``dest_dir``."""
+
+
 class RunContext(Protocol):
     def log(self, msg: str) -> None: ...
     def progress(self, pct: float) -> None: ...
@@ -120,9 +154,12 @@ class Extension(Protocol):
 
     # Optional: ``conflict_key(params) -> str | None``. Active runs of the same extension with an
     # equal key are refused (HTTP 409), e.g. two speech-dataset runs into one output folder.
+    # Optional: ``validate_params(params) -> params``. Called after the manifest checks for rules that
+    # span fields; raising ValueError refuses the run (HTTP 422).
 
 
 __all__ = [
-    "Clock", "EventPublisher", "EventSource", "EventSubscription", "Extension", "Extractor", "FileOpener", "JobRepository", "ProgressCallback",
-    "RunContext", "RunEventPublisher", "RunRepository", "SettingsStore", "ThumbnailFetcher",
+    "Clock", "EventPublisher", "EventSource", "EventSubscription", "Extension", "Extractor", "FileOpener",
+    "JobRepository", "MediaCutter", "MediaFileLookup", "MediaProber", "ProgressCallback", "RunContext",
+    "RunEventPublisher", "RunRepository", "SectionDownloader", "SettingsStore", "ThumbnailFetcher",
 ]

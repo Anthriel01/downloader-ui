@@ -41,6 +41,30 @@ def media_identity(url: str) -> str:
     return f"{host}{path}?{p.query}"
 
 
+MAX_URL_LEN = 2000
+
+
+def require_http_url(url: object) -> str:
+    """Return the trimmed URL if it is an absolute http(s) link with a host; else raise ValueError."""
+    text = str(url or "").strip()
+    if not text:
+        raise ValueError("Paste a link first")
+    if len(text) > MAX_URL_LEN:
+        raise ValueError("This link is too long")
+    if any(c.isspace() for c in text):
+        raise ValueError("A link must not contain spaces")
+    try:
+        p = urlparse(text)
+        host = p.hostname
+    except ValueError:
+        raise ValueError("This is not a valid link") from None
+    if p.scheme.lower() not in ("http", "https"):
+        raise ValueError("Only http:// and https:// links are supported")
+    if not host:
+        raise ValueError("This is not a valid link")
+    return text
+
+
 def has_single_video_param(url: str) -> bool:
     """True if the URL points at one video even though it may also carry a playlist (watch?v=..&list=..)."""
     try:

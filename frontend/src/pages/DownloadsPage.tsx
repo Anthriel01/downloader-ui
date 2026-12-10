@@ -2,7 +2,9 @@ import { useState, type ReactNode } from "react";
 import { Search } from "lucide-react";
 import logo from "../../../assets/logo.jpg";
 import { IntakePanel } from "../components/IntakePanel";
+import { ClipRow } from "../components/ClipRow";
 import { JobRow } from "../components/JobRow";
+import { CLIP_EXTENSION } from "../state/cutter";
 import { isActive, type Job } from "../domain/types";
 import { useAction, useLive, useServices } from "../state/context";
 
@@ -11,7 +13,8 @@ const broken = (j: Job) => j.status === "failed" || j.status === "cancelled";
 
 export function DownloadsPage() {
   const { api, store } = useServices();
-  const { jobs } = useLive();
+  const { jobs, runs } = useLive();
+  const clips = runs.filter((r) => r.ext_id === CLIP_EXTENSION);
   const act = useAction();
   const [query, setQuery] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -56,7 +59,7 @@ export function DownloadsPage() {
   return (
     <div className="space-y-6">
       {jobs.length > 0 && <h1 className="sr-only">Downloads</h1>}
-      {jobs.length === 0 && (
+      {jobs.length === 0 && clips.length === 0 && (
         <div className="flex flex-col items-center pt-8 text-center">
           <img src={logo} alt="" width={192} height={192} className="size-48" />
           <h1 className="text-3xl font-bold">What are we downloading?</h1>
@@ -100,6 +103,13 @@ export function DownloadsPage() {
               {showAllFailed ? "Show fewer" : `Show all ${failed.length}`}
             </button>
           )}
+        </Section>
+      )}
+
+      {clips.length > 0 && (
+        <Section title={`Clips, ${clips.length}`}>
+          <ul className="divide-y divide-edge/70">{clips.slice(0, PREVIEW).map((r) => <ClipRow key={r.id} run={r} />)}</ul>
+          {clips.length > PREVIEW && <p className="py-2 text-center text-sm text-soft">Older clips are in your downloads folder, under clips.</p>}
         </Section>
       )}
 

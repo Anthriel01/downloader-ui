@@ -90,6 +90,9 @@ class ExtensionRunService:
     def start(self, ext_id: str, params: dict[str, Any], *, background: bool = True) -> Run:
         ext = self._registry.get(ext_id)
         clean = ext.manifest.validate_params(params)  # ValueError -> 422
+        check = getattr(ext, "validate_params", None)  # optional cross-field rules, also ValueError -> 422
+        if callable(check):
+            clean = check(clean)
         run = Run(id=uuid.uuid4().hex, ext_id=ext_id, params=clean,
                   output_dir=str(Path(self._settings.get().download_dir).expanduser()))
         # Optional extension hook: runs with the same key must not overlap (e.g. same output folder).

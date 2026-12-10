@@ -8,6 +8,7 @@ from ..ports import SettingsStore
 from ..services import (
     ExtensionRunService,
     JobService,
+    ProbeService,
     SettingsService,
     SystemInfoService,
     ThumbnailService,
@@ -41,6 +42,10 @@ def get_run_service(request: Request) -> ExtensionRunService:
 
 def get_settings_service(request: Request) -> SettingsService:
     return get_container(request).settings_service
+
+
+def get_probe_service(request: Request) -> ProbeService:
+    return get_container(request).probe_service
 
 
 def get_system_info(request: Request) -> SystemInfoService:

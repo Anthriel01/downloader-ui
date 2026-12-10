@@ -67,7 +67,8 @@ export const isActive = (j: Job) => ACTIVE_STATUSES.includes(j.status);
 export const isFinished = (j: Job) => !isActive(j);
 
 export interface ExtensionField {
-  name: string; label: string; type: "text" | "url" | "number" | "textarea"; required: boolean;
+  name: string; label: string; type: "text" | "url" | "number" | "textarea" | "select"; required: boolean;
+  integer?: boolean; options?: string[] | null;
   default: string | number | null; help: string | null; min: number | null; max: number | null; placeholder: string | null;
 }
 export interface ExtensionManifest { id: string; name: string; description: string; fields: ExtensionField[] }
@@ -78,3 +79,8 @@ export interface Run {
   result: Record<string, unknown> | null; error: string | null; created_at: string; finished_at: string | null;
 }
 export const isRunActive = (r: Run) => r.status === "queued" || r.status === "running";
+
+export interface Probe {
+  title: string | null; uploader: string | null; platform: string | null;
+  duration_s: number | null; thumbnail: string | null;
+}

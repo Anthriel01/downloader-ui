@@ -1,4 +1,4 @@
-import type { CreateResult, ExtensionManifest, Health, Job, Quality, Run, Settings } from "../domain/types";
+import type { CreateResult, ExtensionManifest, Health, Job, Probe, Quality, Run, Settings } from "../domain/types";
 
 /** Small ports (ISP). UI code depends on these, adapters implement them (DIP). */
 export interface JobsApi {
@@ -26,6 +26,10 @@ export interface ExtensionsApi {
   openRunFolder(id: string): Promise<void>;
   artifactUrl(runId: string, index: number): string;
 }
+export interface ProbeApi {
+  /** Title and length of the media behind a link, without downloading it. */
+  probe(url: string): Promise<Probe>;
+}
 export interface EventHandlers {
   onJob(job: Job): void;
   onRun(run: Run): void;
@@ -35,4 +39,4 @@ export interface EventsApi {
   /** Returns an unsubscribe function. */
   subscribe(handlers: EventHandlers): () => void;
 }
-export type Api = JobsApi & SettingsApi & ExtensionsApi & EventsApi;
+export type Api = JobsApi & SettingsApi & ExtensionsApi & EventsApi & ProbeApi;

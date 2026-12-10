@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FileText } from "lucide-react";
+import { FileText, Scissors } from "lucide-react";
 import { extractUrls } from "../domain/format";
 import type { CreateResult, Quality } from "../domain/types";
 import { useAction, useServices } from "../state/context";
+import { useCutter } from "../state/cutter";
 
 const QUALITIES: { value: Quality; label: string }[] = [
   { value: "best", label: "Best quality" }, { value: "1080p", label: "1080p" }, { value: "720p", label: "720p" },
@@ -15,6 +16,7 @@ const append = (current: string, more: string) =>
 export function IntakePanel() {
   const { api, store, notify } = useServices();
   const act = useAction();
+  const cut = useCutter();
   const [text, setText] = useState("");
   const [quality, setQuality] = useState<Quality>(() => (localStorage.getItem("quality") as Quality) || "best");
   const [dragging, setDragging] = useState(false);
@@ -100,7 +102,12 @@ export function IntakePanel() {
           className="h-9 rounded-lg border border-edge bg-sheet px-2 text-sm text-soft">
           {QUALITIES.map((q) => <option key={q.value} value={q.value}>{q.label}</option>)}
         </select>
-        <button className="btn btn-primary ml-auto !min-w-32" disabled={!urls.length || busy} onClick={submit}>
+        {urls.length === 1 && (
+          <button className="btn ml-auto" onClick={() => cut({ kind: "url", url: /^https?:/i.test(urls[0]) ? urls[0] : `https://${urls[0]}` })}>
+            <Scissors size={15} /> Cut a part
+          </button>
+        )}
+        <button className={`btn btn-primary !min-w-32 ${urls.length === 1 ? "" : "ml-auto"}`} disabled={!urls.length || busy} onClick={submit}>
           {busy ? "Adding…" : urls.length > 1 ? `Download ${urls.length}` : "Download"}
         </button>
       </div>

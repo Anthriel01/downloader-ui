@@ -3,6 +3,7 @@ import { AudioLines, Play, Puzzle, TrendingUp, Upload } from "lucide-react";
 import { RunCard } from "../components/RunCard";
 import type { ExtensionField, ExtensionManifest } from "../domain/types";
 import { useAction, useLive, useServices } from "../state/context";
+import { CLIP_EXTENSION } from "../state/cutter";
 
 const ICONS: Record<string, typeof Puzzle> = { "popular-videos": TrendingUp, "speech-dataset": AudioLines };
 
@@ -15,7 +16,7 @@ export function ExtensionsPage({ onQueue }: { onQueue: (urls: string[]) => void 
 
   useEffect(() => {
     void act(async () => {
-      const l = await api.listExtensions();
+      const l = (await api.listExtensions()).filter((e) => e.id !== CLIP_EXTENSION); // has its own dialog
       setList(l);
       setSelected((s) => s || (l[0]?.id ?? ""));
     });
@@ -104,7 +105,11 @@ function Field({ field: f, value, onChange }: { field: ExtensionField; value: st
           </label>
         )}
       </div>
-      {f.type === "textarea" ? (
+      {f.type === "select" ? (
+        <select {...common} className="field" onChange={(e) => onChange(e.target.value)}>
+          {f.options?.map((o) => <option key={o} value={o}>{o}</option>)}
+        </select>
+      ) : f.type === "textarea" ? (
         <textarea {...common} rows={6} spellCheck={false} className="field font-mono !text-[0.85rem]" onChange={(e) => onChange(e.target.value)} />
       ) : (
         <input {...common} className="field" type={f.type === "number" ? "number" : "text"}

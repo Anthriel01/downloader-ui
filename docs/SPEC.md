@@ -32,7 +32,8 @@ All JSON, prefix `/api`.
 - `GET /api/jobs/{id}` -> `Job`
 - `POST /api/jobs/{id}/cancel` | `POST /api/jobs/{id}/retry` -> `Job`
 - `DELETE /api/jobs/{id}` -> 204 ; `DELETE /api/jobs?finished=true` -> 204 (clears done/failed/cancelled)
-- `GET /api/jobs/{id}/items/{item_id}/file` -> file download (Content-Disposition attachment)
+- `GET /api/jobs/{id}/items/{item_id}/file` -> file download (Content-Disposition attachment). Supports HTTP `Range` (206), so it can be a `<video src>`.
+- `POST /api/probe` body `{url: string}` -> `{title:string|null, uploader:string|null, platform:string|null, duration_s:number|null, thumbnail:string|null}`. Reads metadata only, no download. Errors: `{detail, code}`; 422 for a bad link (`code:"invalid_url"`, non-http(s)/empty/too long) or an unusable one (`unsupported`, `no_media`, `playlist`, `not_found`); 502 when the site/network fails (`login_required`, `private`, `geo_blocked`, `rate_limited`, `network`, ...). Same cross-origin guard as every POST.
 - `GET /api/jobs/{id}/zip` -> zip of all items of the job; `GET /api/zip?job_ids=a,b,c` -> zip of several jobs
 - `POST /api/jobs/{id}/open-folder` -> 204 (opens Explorer at the file/folder, local only)
 - `GET /api/settings` / `PUT /api/settings` -> `Settings`
@@ -61,7 +62,7 @@ Do not touch `frontend/`. Dev: Vite on :5173 proxies `/api` to the backend on :8
 
 ## Extensions (plugin page)
 
-Two user-supplied scripts become extensions. SOURCE (read-only, never modify): `C:\Project\referances\downloader-ui\`
+Two user-supplied scripts become extensions (plus the built-in `video-cut`). SOURCE (read-only, never modify): `C:\Project\referances\downloader-ui\`
 (`youtube_popular_videos.py`, `web_app.py` — ignore its UI/HTTP server, only the behaviour; `collect.py`, `baslat.bat`, `templates/` — ignore designs).
 Copy their logic into `backend/app/extensions/` and refactor only as much as needed (no import-time `sys.argv` globals, no `print`, progress callbacks, cancellation); keep parsing/behaviour identical.
 
@@ -71,15 +72,33 @@ SOLID: port `Extension` (`manifest` property + `run(params, ctx)`), `ExtensionRe
 1. `popular-videos` ("YouTube popular videos"): params `channel_url` (string, required), `count` (int 1..5000, default 20), `filename` (string, optional). Uses `fetch_popular_videos`. Writes `<download_dir>/linklists/<name>.txt` (one URL per line, safe filename like original `_build_safe_txt_filename`). Result: `{channel_title, found_count, videos:[{index,video_id,url,title,views_text,view_count}]}`.
 2. `speech-dataset` ("Speech dataset builder", from collect.py): params `links` (text, required; one per line `URL` or `URL izinli`, `#` comments), `output_name` (string, default "data"). Output under `<download_dir>/datasets/<output_name>/` with the same layout (manifest.jsonl, done.txt, no_transcript.txt, videos/<platform>_<id>/{info.json,source,clips,transcripts,manifest.jsonl}). Uses `cookies_file`/`cookies_browser` from Settings. Result: `{videos:[{url,title,clip_count,transcript_type,status}], total_clips, output_dir}`.
 
+3. `video-cut` ("Video cut"): cut `start..end` out of a finished download or out of a link. Params:
+   `{job_id?: string, item_id?: string, url?: string, start: number /*s, >=0*/, end: number /*s, > start*/, mode?: "precise"|"fast" /*default precise*/}`.
+   Exactly one source: `job_id`+`item_id` (a `done` item; video or audio) or `url` (http/https, one video, not a playlist).
+   - Item: ffmpeg on the local file, the original is never modified. Link: only the section is downloaded (yt-dlp download ranges,
+     H.264 <=1080p preferred, cookies from Settings); if that fails for a non-fatal reason, the whole media is downloaded to a temp folder, trimmed, and the temp folder removed.
+   - `precise`: frame-exact, re-encoded to H.264/AAC `.mp4` (audio-only sources stay audio: `.m4a`, or `.mp3` for mp3). `fast`: stream copy, no quality loss, keeps the source container;
+     it starts at the keyframe at/before `start` (can be a few seconds early), so the clip may be longer than asked.
+   - Output `<download_dir>/clips/<title> [mm.ss-mm.ss].<ext>` (sanitized; ` (2)` etc. if the name is taken). The clip is artifact 0.
+   - Progress is real (ffmpeg `-progress`). Cancel kills ffmpeg/yt-dlp and deletes partial files.
+   - Validation -> HTTP 422 `{detail}` before a run is created: both/no source, `job_id` without `item_id`, non-http(s) url, NaN/Infinity/non-number, `end <= start`,
+     clip < 0.1 s, unknown/unfinished item or missing file, image item, range beyond the item's known duration. For links the duration is only known
+     after probing, so "beyond the media length", live streams and site errors make the run `failed` with a readable `error`.
+     An `end` up to 1 s past the duration is clamped to it.
+   - `run.params` (normalized): `{job_id:string|null, item_id:string|null, url:string|null, start:number, end:number, mode:"precise"|"fast"}`.
+   - `run.result`: `{filename:string, title:string, duration_s:number, size_bytes:number, start:number, end:number, mode:"precise"|"fast", source:"item"|"url"}`
+     (`end` may be clamped; `duration_s` is the real clip length).
+
 ### API
 - `GET /api/extensions` -> `ExtensionManifest[]`
-- `POST /api/extensions/{ext_id}/runs` body `{params:{...}}` -> `Run`
+- `POST /api/extensions/{ext_id}/runs` body `{params:{...}}` -> `Run` (422 `{detail}` for invalid params, 409 for a conflicting active run)
 - `GET /api/runs` -> `Run[]` (newest first); `GET /api/runs/{id}`; `POST /api/runs/{id}/cancel`; `DELETE /api/runs/{id}` (204)
-- `GET /api/runs/{id}/artifacts/{index}` -> file download; `POST /api/runs/{id}/open-folder` -> 204
+- `GET /api/runs/{id}/artifacts/{index}` -> file download (supports HTTP `Range`, usable as `<video src>`); `POST /api/runs/{id}/open-folder` -> 204
 - SSE `/api/events` also emits `event: run` with full Run JSON (snapshot first, then changes).
 
 ```ts
-interface ExtensionField { name:string; label:string; type:"text"|"url"|"number"|"textarea"; required:boolean; default:string|number|null; help:string|null; min:number|null; max:number|null; placeholder:string|null }
+interface ExtensionField { name:string; label:string; type:"text"|"url"|"number"|"textarea"|"select"; required:boolean; default:string|number|null; help:string|null; min:number|null; max:number|null; placeholder:string|null;
+  integer:boolean /*number fields: false allows fractions*/; options:string[]|null /*select fields*/ }
 interface ExtensionManifest { id:string; name:string; description:string; fields:ExtensionField[] }
 type RunStatus = "queued"|"running"|"done"|"failed"|"cancelled";
 interface Run { id:string; ext_id:string; status:RunStatus; params:Record<string,unknown>; progress:number; message:string|null;

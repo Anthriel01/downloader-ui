@@ -1,7 +1,8 @@
-import { Archive, ChevronDown, CircleStop, Download, ExternalLink, FolderOpen, Link2, RotateCw, Trash2 } from "lucide-react";
+import { Archive, ChevronDown, CircleStop, Download, ExternalLink, FolderOpen, Link2, RotateCw, Scissors, Trash2 } from "lucide-react";
 import { formatEta, formatSpeed, hostOf } from "../domain/format";
 import { isActive, type Job } from "../domain/types";
 import { useAction, useServices } from "../state/context";
+import { useCutter } from "../state/cutter";
 import { FrameGrid, Preview } from "./FrameStrip";
 import { ProgressBar, STATUS_LABEL, STATUS_TEXT } from "./ProgressBar";
 
@@ -9,6 +10,7 @@ import { ProgressBar, STATUS_LABEL, STATUS_TEXT } from "./ProgressBar";
 export function JobRow({ job, open, onToggle }: { job: Job; open: boolean; onToggle: () => void }) {
   const { api, store } = useServices();
   const act = useAction();
+  const cut = useCutter();
   const active = isActive(job);
   const done = job.items.filter((i) => i.status === "done");
   const failedItem = job.items.find((i) => i.status === "failed");
@@ -16,6 +18,8 @@ export function JobRow({ job, open, onToggle }: { job: Job; open: boolean; onTog
   const message = job.error || (failedItem && `${failedCount} of ${job.items.length} files failed: ${failedItem.error ?? "unknown error"}`);
   const name = job.title || job.url.replace(/^https?:\/\/(www\.)?/, "");
   const files = job.items.length;
+  // A one-file link can be cut straight from its row; carousels use the per-file button.
+  const only = files === 1 && done[0]?.download_url && done[0].kind !== "image" ? done[0] : null;
   const remove = () => act(async () => { await api.remove(job.id); store.dropJobs((j) => j.id === job.id); });
 
   return (
@@ -41,6 +45,14 @@ export function JobRow({ job, open, onToggle }: { job: Job; open: boolean; onTog
           </span>
           <ChevronDown size={15} className={`shrink-0 text-soft ${open ? "rotate-180" : ""}`} />
         </button>
+        <span className="grid w-11 shrink-0 place-items-center">
+          {only && !active && (
+            <button className="icon-btn" aria-label="Cut" title="Cut" onClick={() => cut({
+              kind: "item", jobId: job.id, itemId: only.id, src: only.download_url!, title: name,
+              duration: only.duration_s, media: only.kind === "audio" ? "audio" : "video",
+            })}><Scissors size={16} /></button>
+          )}
+        </span>
         <span className="grid w-11 shrink-0 place-items-center">
         {active ? (
           <button className="icon-btn" aria-label="Stop" title="Stop" onClick={() => void act(() => api.cancel(job.id))}><CircleStop size={17} /></button>
@@ -73,7 +85,7 @@ export function JobRow({ job, open, onToggle }: { job: Job; open: boolean; onTog
               <button className="icon-btn" aria-label="Remove from list" title="Remove from list" onClick={() => void remove()}><Trash2 size={16} /></button>
             )}
           </div>
-          {files > 0 && <FrameGrid items={job.items} />}
+          {files > 0 && <FrameGrid items={job.items} jobId={job.id} />}
         </div>
       )}
     </li>

@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Settings as Gear } from "lucide-react";
 import logo from "../../assets/logo.jpg";
 import { SettingsDrawer } from "./components/SettingsDrawer";
+import { CutDialog } from "./components/trim/CutDialog";
+import { CLIP_EXTENSION, CutterContext, type CutSource } from "./state/cutter";
 import { isActive, type Quality } from "./domain/types";
 import { DownloadsPage } from "./pages/DownloadsPage";
 import { ExtensionsPage } from "./pages/ExtensionsPage";
@@ -12,10 +14,13 @@ const routeFromHash = (): Route => (location.hash === "#extensions" ? "extension
 
 export default function App() {
   const { api, store, notify } = useServices();
-  const { connected, jobs } = useLive();
+  const { connected, jobs, runs } = useLive();
   const act = useAction();
   const [route, setRoute] = useState<Route>(routeFromHash);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [cutting, setCutting] = useState<CutSource | null>(null);
+  // The big mascot only shows on the empty home screen; elsewhere it sits in the header.
+  const empty = route === "downloads" && !jobs.length && !runs.some((r) => r.ext_id === CLIP_EXTENSION);
 
   useEffect(() => {
     const on = () => setRoute(routeFromHash());
@@ -34,11 +39,12 @@ export default function App() {
   });
 
   return (
+    <CutterContext.Provider value={setCutting}>
     <div className="mx-auto min-h-screen max-w-3xl px-4 pb-16">
       <header className="flex items-center gap-3 py-3">
         <a href="#" className="flex items-center gap-2 font-display text-xl font-bold">
-          {(jobs.length > 0 || route !== "downloads") && <img src={logo} alt="" width={64} height={64} className="size-14 sm:size-16" />}
-          <span className={jobs.length || route !== "downloads" ? "max-sm:sr-only" : ""}>Downloader</span>
+          {!empty && <img src={logo} alt="" width={64} height={64} className="size-14 sm:size-16" />}
+          <span className={empty ? "" : "max-sm:sr-only"}>Downloader</span>
         </a>
         <nav aria-label="Main" className="ml-auto flex gap-1">
           {(["downloads", "extensions"] as Route[]).map((r) => (
@@ -53,6 +59,8 @@ export default function App() {
       {!connected && <p role="status" className="mb-3 text-sm text-bad">Server not reachable, retrying…</p>}
       <main>{route === "extensions" ? <ExtensionsPage onQueue={(u) => void queue(u)} /> : <DownloadsPage />}</main>
       {settingsOpen && <SettingsDrawer onClose={() => setSettingsOpen(false)} />}
+      {cutting && <CutDialog source={cutting} onClose={() => setCutting(null)} />}
     </div>
+    </CutterContext.Provider>
   );
 }

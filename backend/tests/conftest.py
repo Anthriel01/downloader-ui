@@ -99,8 +99,25 @@ class FakeThumbFetcher:
         return b"\xff\xd8\xff fake jpeg", "image/jpeg"
 
 
+class FakeProber:
+    """``MediaProber`` without network. ``error``: exception to raise; ``info``: ProbeInfo to return."""
+
+    def __init__(self, info=None, error: Exception | None = None) -> None:
+        from app.domain import ProbeInfo
+        self.info = info or ProbeInfo(title="Clip source", uploader="someone", platform="youtube",
+                                      duration_s=60.0, thumbnail="https://i.ytimg.com/vi/x/hq.jpg", has_video=True)
+        self.error = error
+        self.calls: list[tuple[str, str, str]] = []
+
+    def probe(self, url: str, *, cookies_browser: str = "", cookies_file: str = ""):
+        self.calls.append((url, cookies_browser, cookies_file))
+        if self.error:
+            raise self.error
+        return self.info
+
+
 def make_container(tmp_path: Path, extractors: list | None = None, extensions: list | None = None,
-                   concurrency: int = 2) -> Container:
+                   concurrency: int = 2, prober=None) -> Container:
     cfg = Config(data_dir=tmp_path / "data", download_dir=tmp_path / "downloads", repository="memory",
                  allowed_hosts=("127.0.0.1", "localhost", "testserver"))
     settings = InMemorySettingsStore(Settings(download_dir=str(tmp_path / "downloads"), concurrency=concurrency))
@@ -108,7 +125,7 @@ def make_container(tmp_path: Path, extractors: list | None = None, extensions: l
     ext_reg = ExtensionRegistry(extensions or [])
     c = assemble(cfg, settings=settings, jobs_repo=InMemoryJobRepository(), runs_repo=InMemoryRunRepository(),
                  extractors=reg, opener=NullFileOpener(), extensions=ext_reg,
-                 thumbnail_fetcher=FakeThumbFetcher(), progress_interval=0.0)
+                 thumbnail_fetcher=FakeThumbFetcher(), progress_interval=0.0, prober=prober or FakeProber())
     c.heartbeat_s = 0.05
     return c
 

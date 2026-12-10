@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Download, Film, Image as ImageIcon, Music, TriangleAlert } from "lucide-react";
+import { Download, Film, Image as ImageIcon, Music, Scissors, TriangleAlert } from "lucide-react";
 import { formatBytes, formatDuration } from "../domain/format";
 import type { MediaItem } from "../domain/types";
+import { useCutter } from "../state/cutter";
 
 const KIND_ICON = { video: Film, image: ImageIcon, audio: Music };
 const PAGE = 21;
@@ -21,12 +22,12 @@ export function Preview({ item, className }: { item: MediaItem; className: strin
 }
 
 /** One tile per file, so a carousel reads as separate downloads. */
-export function FrameGrid({ items }: { items: MediaItem[] }) {
+export function FrameGrid({ items, jobId }: { items: MediaItem[]; jobId: string }) {
   const [limit, setLimit] = useState(PAGE);
   return (
     <>
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
-        {items.slice(0, limit).map((it) => <Frame key={it.id} item={it} />)}
+        {items.slice(0, limit).map((it) => <Frame key={it.id} item={it} jobId={jobId} />)}
       </ul>
       {items.length > limit && (
         <button className="btn mt-2" onClick={() => setLimit(limit + PAGE)}>Show {Math.min(PAGE, items.length - limit)} more</button>
@@ -35,7 +36,8 @@ export function FrameGrid({ items }: { items: MediaItem[] }) {
   );
 }
 
-function Frame({ item }: { item: MediaItem }) {
+function Frame({ item, jobId }: { item: MediaItem; jobId: string }) {
+  const cut = useCutter();
   const meta = [formatDuration(item.duration_s), formatBytes(item.size_bytes)].filter(Boolean).join(", ");
   const saveable = item.status === "done" && item.download_url;
   const tile = (
@@ -61,6 +63,12 @@ function Frame({ item }: { item: MediaItem }) {
         <div className="relative">{tile}</div>
       )}
       <p className="mt-1 truncate text-center text-xs text-soft">{meta || item.kind}</p>
+      {saveable && item.kind !== "image" && (
+        <button className="btn mt-1 !min-h-8 w-full !gap-1 !px-1 !text-xs" onClick={() => cut({
+          kind: "item", jobId, itemId: item.id, src: item.download_url!, title: item.title ?? item.filename ?? "Clip",
+          duration: item.duration_s, media: item.kind === "audio" ? "audio" : "video",
+        })}><Scissors size={12} /> Cut</button>
+      )}
     </li>
   );
 }

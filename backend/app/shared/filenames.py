@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import re
+import shutil
+import time
 import unicodedata
 from pathlib import Path
 
@@ -54,6 +56,21 @@ def unique_path(path: Path) -> Path:
         if not candidate.exists():
             return candidate
     raise FileExistsError(str(path))
+
+
+def remove_path(path: Path, attempts: int = 30) -> None:
+    """Delete a file or folder; retries briefly because a just-killed process may still hold it (Windows)."""
+    for _ in range(attempts):
+        try:
+            if path.is_dir():
+                shutil.rmtree(path)
+            else:
+                path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        if not path.exists():
+            return
+        time.sleep(0.2)
 
 
 def is_within(child: Path, parent: Path) -> bool:
