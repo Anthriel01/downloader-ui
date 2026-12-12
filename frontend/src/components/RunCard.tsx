@@ -4,9 +4,10 @@ import { isRunActive, type Run } from "../domain/types";
 import { useAction, useServices } from "../state/context";
 import { ProgressBar, STATUS_LABEL, STATUS_TEXT } from "./ProgressBar";
 import { resultViews } from "./resultViews";
+import { SaveButton } from "./SaveButton";
 
 export function RunCard({ run, onQueue }: { run: Run; onQueue: (urls: string[]) => void }) {
-  const { api, store } = useServices();
+  const { api, store, device } = useServices();
   const act = useAction();
   const active = isRunActive(run);
   const view = run.result ? resultViews[run.ext_id]?.(run.result) : undefined;
@@ -24,7 +25,7 @@ export function RunCard({ run, onQueue }: { run: Run; onQueue: (urls: string[]) 
             <ListPlus size={16} /> Download these {view.urls.length}
           </button>
         )}
-        {run.status === "done" && (
+        {run.status === "done" && device.kind === "web" && (
           <button className="icon-btn" aria-label="Open folder" title="Open folder" onClick={() => void act(() => api.openRunFolder(run.id))}>
             <FolderOpen size={17} />
           </button>
@@ -47,10 +48,11 @@ export function RunCard({ run, onQueue }: { run: Run; onQueue: (urls: string[]) 
         <ul className="mt-3 flex flex-wrap gap-2">
           {run.artifacts.map((a) => (
             <li key={a.index} className="min-w-0 max-w-full">
-              <a className="btn max-w-full" title={a.name} href={api.artifactUrl(run.id, a.index)} download>
+              <SaveButton className="btn max-w-full" label={`Save ${a.name}`} path={`/api/runs/${run.id}/artifacts/${a.index}`}
+                filename={a.name} size={a.size_bytes}>
                 <Download size={15} className="shrink-0" /> <span className="truncate">{a.name}</span>
                 <span className="shrink-0 font-normal text-soft">{formatBytes(a.size_bytes)}</span>
-              </a>
+              </SaveButton>
             </li>
           ))}
         </ul>

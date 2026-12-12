@@ -17,6 +17,8 @@ export interface MediaItem {
   status: ItemStatus;
   progress: number;
   error: string | null;
+  /** A phone saved this file; the PC copy may be gone. */
+  delivered: boolean;
   download_url: string | null;
 }
 
@@ -38,7 +40,12 @@ export interface Job {
   extractor: string | null;
   created_at: string;
   finished_at: string | null;
+  /** Downloaded with the data saver (capped quality, smallest formats). */
+  data_saver: boolean;
 }
+
+export type DataSaverMode = "auto" | "on" | "off";
+export type SaverQuality = "1080p" | "720p" | "480p" | "audio";
 
 export interface Settings {
   download_dir: string;
@@ -47,12 +54,20 @@ export interface Settings {
   cookies_file: string;
   filename_template: string;
   save_to_subfolders: boolean;
+  data_saver: DataSaverMode;
+  saver_quality: SaverQuality;
+  /** Ask before a transfer bigger than this while the saver is on; 0 = never ask. */
+  confirm_above_mb: number;
+  /** Keep the PC copy after the phone saved a file. */
+  keep_after_delivery: boolean;
 }
 
 export interface CreateResult {
   batch_id: string;
   jobs: Job[];
   rejected: { line: string; reason: string }[];
+  /** Already downloaded in this quality: reused instead of fetched again (data saver). */
+  reused: Job[];
 }
 
 export interface Health {
@@ -83,4 +98,17 @@ export const isRunActive = (r: Run) => r.status === "queued" || r.status === "ru
 export interface Probe {
   title: string | null; uploader: string | null; platform: string | null;
   duration_s: number | null; thumbnail: string | null;
+  /** Approximate bytes per quality ("best", "720p", "audio", ...); missing when unknown. */
+  size_estimates: Partial<Record<Quality, number>>;
+}
+
+export type LinkCost = "free" | "metered" | "unknown";
+export type PeerPath = "direct" | "relay" | "local" | "unknown";
+export interface DataPolicy {
+  saver: boolean; reason: string; quality_cap: SaverQuality | null; smallest_formats: boolean;
+  previews: boolean; confirm_above_bytes: number | null;
+}
+export interface NetworkInfo { pc: LinkCost; client: LinkCost; path: PeerPath; relay: string | null; policy: DataPolicy }
+export interface RemoteInfo {
+  enabled: boolean; vpn: "missing" | "up" | "down"; addresses: string[]; dns_name: string | null; port: number; code: string;
 }

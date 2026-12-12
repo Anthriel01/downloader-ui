@@ -1,15 +1,20 @@
 import { useState } from "react";
 import { Download, Film, Image as ImageIcon, Music, Scissors, TriangleAlert } from "lucide-react";
 import { formatBytes, formatDuration } from "../domain/format";
-import type { MediaItem } from "../domain/types";
+import type { Job, MediaItem } from "../domain/types";
 import { useCutter } from "../state/cutter";
+import { usePreviews, useServices } from "../state/context";
+import { SaveButton } from "./SaveButton";
 
 const KIND_ICON = { video: Film, image: ImageIcon, audio: Music };
 const PAGE = 21;
 
 export function Preview({ item, className }: { item: MediaItem; className: string }) {
+  const { api } = useServices();
+  const previews = usePreviews(); // data saver: no thumbnails
   const Icon = KIND_ICON[item.kind];
-  const src = item.thumbnail ?? (item.kind === "image" ? item.download_url : null);
+  const raw = item.thumbnail ?? (item.kind === "image" ? item.download_url : null);
+  const src = previews && raw ? api.url(raw) : null;
   return (
     <span className={`relative grid shrink-0 place-items-center overflow-hidden bg-raise text-soft ${className}`}>
       <Icon size={18} />
@@ -22,12 +27,12 @@ export function Preview({ item, className }: { item: MediaItem; className: strin
 }
 
 /** One tile per file, so a carousel reads as separate downloads. */
-export function FrameGrid({ items, jobId }: { items: MediaItem[]; jobId: string }) {
+export function FrameGrid({ items, job }: { items: MediaItem[]; job: Job }) {
   const [limit, setLimit] = useState(PAGE);
   return (
     <>
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
-        {items.slice(0, limit).map((it) => <Frame key={it.id} item={it} jobId={jobId} />)}
+        {items.slice(0, limit).map((it) => <Frame key={it.id} item={it} job={job} />)}
       </ul>
       {items.length > limit && (
         <button className="btn mt-2" onClick={() => setLimit(limit + PAGE)}>Show {Math.min(PAGE, items.length - limit)} more</button>
@@ -36,8 +41,10 @@ export function FrameGrid({ items, jobId }: { items: MediaItem[]; jobId: string 
   );
 }
 
-function Frame({ item, jobId }: { item: MediaItem; jobId: string }) {
+function Frame({ item, job }: { item: MediaItem; job: Job }) {
   const cut = useCutter();
+  const { api } = useServices();
+  const jobId = job.id;
   const meta = [formatDuration(item.duration_s), formatBytes(item.size_bytes)].filter(Boolean).join(", ");
   const saveable = item.status === "done" && item.download_url;
   const tile = (
@@ -58,14 +65,16 @@ function Frame({ item, jobId }: { item: MediaItem; jobId: string }) {
   return (
     <li title={item.error ?? item.filename ?? item.title ?? ""}>
       {saveable ? (
-        <a href={item.download_url!} download aria-label={`Save file ${item.index}`} className="group relative block rounded-lg transition-transform duration-150 ease-out active:scale-[0.97]">{tile}</a>
+        <SaveButton path={item.download_url!} filename={item.filename ?? `file ${item.index}`} label={`Save file ${item.index}`}
+          item={{ job, item }} size={item.size_bytes}
+          className="group relative block w-full rounded-lg transition-transform duration-150 ease-out active:scale-[0.97]">{tile}</SaveButton>
       ) : (
         <div className="relative">{tile}</div>
       )}
       <p className="mt-1 truncate text-center text-xs text-soft">{meta || item.kind}</p>
       {saveable && item.kind !== "image" && (
         <button className="btn mt-1 !min-h-8 w-full !gap-1 !px-1 !text-xs" onClick={() => cut({
-          kind: "item", jobId, itemId: item.id, src: item.download_url!, title: item.title ?? item.filename ?? "Clip",
+          kind: "item", jobId, itemId: item.id, src: api.url(item.download_url!), title: item.title ?? item.filename ?? "Clip",
           duration: item.duration_s, media: item.kind === "audio" ? "audio" : "video",
         })}><Scissors size={12} /> Cut</button>
       )}

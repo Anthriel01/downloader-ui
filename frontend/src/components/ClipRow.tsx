@@ -4,9 +4,10 @@ import { formatClock } from "../domain/time";
 import { isRunActive, type Run } from "../domain/types";
 import { useAction, useServices } from "../state/context";
 import { ProgressBar, STATUS_TEXT } from "./ProgressBar";
+import { SaveButton } from "./SaveButton";
 
 export function ClipRow({ run }: { run: Run }) {
-  const { api, store } = useServices();
+  const { api, store, device } = useServices();
   const act = useAction();
   const active = isRunActive(run);
   const result = (run.result ?? {}) as { title?: string; filename?: string; size_bytes?: number };
@@ -31,8 +32,9 @@ export function ClipRow({ run }: { run: Run }) {
         <button className="icon-btn" aria-label="Stop" title="Stop" onClick={() => void act(() => api.cancelRun(run.id))}><CircleStop size={17} /></button>
       ) : (
         <>
-          {file && <a className="icon-btn" href={api.artifactUrl(run.id, file.index)} download aria-label="Save clip" title="Save clip"><Download size={17} /></a>}
-          {file && <button className="icon-btn" aria-label="Open folder" title="Open folder" onClick={() => void act(() => api.openRunFolder(run.id))}><FolderOpen size={16} /></button>}
+          {file && <SaveButton className="icon-btn" path={`/api/runs/${run.id}/artifacts/${file.index}`} filename={file.name}
+            label="Save clip" size={file.size_bytes}><Download size={17} /></SaveButton>}
+          {file && device.kind === "web" && <button className="icon-btn" aria-label="Open folder" title="Open folder" onClick={() => void act(() => api.openRunFolder(run.id))}><FolderOpen size={16} /></button>}
           <button className="icon-btn" aria-label="Remove from list" title="Remove from list" onClick={() => void remove()}><Trash2 size={16} /></button>
         </>
       )}

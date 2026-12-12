@@ -4,11 +4,12 @@ import { isActive, type Job } from "../domain/types";
 import { useAction, useServices } from "../state/context";
 import { useCutter } from "../state/cutter";
 import { FrameGrid, Preview } from "./FrameStrip";
+import { SaveButton } from "./SaveButton";
 import { ProgressBar, STATUS_LABEL, STATUS_TEXT } from "./ProgressBar";
 
 /** One line per link; files and secondary actions live behind the expander. */
 export function JobRow({ job, open, onToggle }: { job: Job; open: boolean; onToggle: () => void }) {
-  const { api, store } = useServices();
+  const { api, store, device } = useServices();
   const act = useAction();
   const cut = useCutter();
   const active = isActive(job);
@@ -48,7 +49,7 @@ export function JobRow({ job, open, onToggle }: { job: Job; open: boolean; onTog
         <span className="grid w-11 shrink-0 place-items-center">
           {only && !active && (
             <button className="icon-btn" aria-label="Cut" title="Cut" onClick={() => cut({
-              kind: "item", jobId: job.id, itemId: only.id, src: only.download_url!, title: name,
+              kind: "item", jobId: job.id, itemId: only.id, src: api.url(only.download_url!), title: name,
               duration: only.duration_s, media: only.kind === "audio" ? "audio" : "video",
             })}><Scissors size={16} /></button>
           )}
@@ -59,9 +60,13 @@ export function JobRow({ job, open, onToggle }: { job: Job; open: boolean; onTog
         ) : job.status !== "done" ? (
           <button className="icon-btn" aria-label="Try again" title="Try again" onClick={() => void act(() => api.retry(job.id))}><RotateCw size={16} /></button>
         ) : done.length > 1 ? (
-          <a className="icon-btn" href={api.zipUrl([job.id])} download aria-label="Download as ZIP" title="Download as ZIP"><Archive size={17} /></a>
+          <SaveButton className="icon-btn" path={`/api/jobs/${job.id}/zip`} filename={`${name}.zip`} label="Download as ZIP"
+            size={done.reduce((n, i) => n + (i.size_bytes ?? 0), 0)}><Archive size={17} /></SaveButton>
         ) : done[0]?.download_url ? (
-          <a className="icon-btn" href={done[0].download_url} download aria-label="Save file" title="Save file"><Download size={17} /></a>
+          <SaveButton className="icon-btn" path={done[0].download_url} filename={done[0].filename ?? name} label="Save file"
+            item={{ job, item: done[0] }} size={done[0].size_bytes}><Download size={17} /></SaveButton>
+        ) : done[0]?.delivered ? (
+          <span className="text-xs text-good" title="Saved on the phone">Saved</span>
         ) : null}
         </span>
       </div>
@@ -75,7 +80,7 @@ export function JobRow({ job, open, onToggle }: { job: Job; open: boolean; onTog
               <span className="truncate">{job.uploader ? `${job.uploader} on ${job.platform ?? hostOf(job.url)}` : job.url}</span>
               <ExternalLink size={11} className="shrink-0" />
             </a>
-            {done.length > 0 && (
+            {done.length > 0 && device.kind === "web" && (
               <button className="icon-btn" aria-label="Open folder" title="Open folder" onClick={() => void act(() => api.openFolder(job.id))}><FolderOpen size={16} /></button>
             )}
             {!active && failedItem && job.status === "done" && (
@@ -85,7 +90,7 @@ export function JobRow({ job, open, onToggle }: { job: Job; open: boolean; onTog
               <button className="icon-btn" aria-label="Remove from list" title="Remove from list" onClick={() => void remove()}><Trash2 size={16} /></button>
             )}
           </div>
-          {files > 0 && <FrameGrid items={job.items} jobId={job.id} />}
+          {files > 0 && <FrameGrid items={job.items} job={job} />}
         </div>
       )}
     </li>

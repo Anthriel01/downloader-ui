@@ -4,6 +4,7 @@ import logo from "../../../assets/logo.jpg";
 import { IntakePanel } from "../components/IntakePanel";
 import { ClipRow } from "../components/ClipRow";
 import { JobRow } from "../components/JobRow";
+import { SaveButton } from "../components/SaveButton";
 import { CLIP_EXTENSION } from "../state/cutter";
 import { isActive, type Job } from "../domain/types";
 import { useAction, useLive, useServices } from "../state/context";
@@ -116,7 +117,8 @@ export function DownloadsPage() {
       {done.length > 0 && (
         <Section title={`Done, ${done.length}`}
           actions={<>
-            {ready.length > 1 && <a className={linkStyle} href={api.zipUrl(ready.map((j) => j.id))} download>ZIP all</a>}
+            {ready.length > 1 && <SaveButton className={linkStyle} label="ZIP all" path={`/api/zip?job_ids=${ready.map((j) => j.id).join(",")}`}
+              filename="downloads.zip">ZIP all</SaveButton>}
             <TextButton onClick={() => void clear(done)}>Clear done</TextButton>
           </>}>
           {rows(showAll || q ? done : done.slice(0, PREVIEW))}

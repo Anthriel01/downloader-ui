@@ -4,6 +4,7 @@ import { extractUrls } from "../domain/format";
 import type { CreateResult, Quality } from "../domain/types";
 import { useAction, useServices } from "../state/context";
 import { useCutter } from "../state/cutter";
+import { useQueueLinks } from "../state/useQueueLinks";
 
 const QUALITIES: { value: Quality; label: string }[] = [
   { value: "best", label: "Best quality" }, { value: "1080p", label: "1080p" }, { value: "720p", label: "720p" },
@@ -24,11 +25,13 @@ export function IntakePanel() {
   const fileInput = useRef<HTMLInputElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const urls = useMemo(() => extractUrls(text), [text]);
+  const queue = useQueueLinks();
 
   useEffect(() => { localStorage.setItem("quality", quality); }, [quality]);
 
   const report = (r: CreateResult) => {
-    store.addJobs(r.jobs);
+    store.addJobs([...r.jobs, ...r.reused]);
+    if (r.reused.length) notify(`${r.reused.length} already downloaded, not fetched again`, "info");
     const n = r.jobs.length;
     notify(`${n} ${n === 1 ? "link" : "links"} added to the queue`, n ? "good" : "info");
     if (r.rejected.length) notify(`Skipped ${r.rejected.length}: ${r.rejected[0].reason}`, "bad");
@@ -37,7 +40,7 @@ export function IntakePanel() {
   const run = (fn: () => Promise<void>) =>
     act(async () => { setBusy(true); try { await fn(); } finally { setBusy(false); } });
   const submit = () => {
-    if (urls.length && !busy) void run(async () => { report(await api.createJobs([text], quality)); setText(""); });
+    if (urls.length && !busy) void run(async () => { if (await queue(text, quality) !== "cancelled") setText(""); });
   };
   const upload = (file: File) => run(async () => report(await api.uploadList(file, quality)));
   const latestUpload = useRef(upload);
