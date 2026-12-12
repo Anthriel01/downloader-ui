@@ -6,7 +6,7 @@
   "scripts": {
     "web": "npm --prefix ../frontend run build:mobile",
     "sync": "npm run web && cap sync android",
-    "apk": "npm run sync && cd android && gradlew.bat assembleDebug",
+    "apk": "build-apk.bat",
     "open": "cap open android"
   },
   "dependencies": {
