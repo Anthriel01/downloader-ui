@@ -3,7 +3,7 @@ import { needsConfirm } from "../domain/dataPolicy";
 import { formatBytes } from "../domain/format";
 import type { Job, MediaItem } from "../domain/types";
 import { useNetwork, useServices } from "../state/context";
-import { saveToPhone } from "../state/saveToPhone";
+import { mimeOf, saveToPhone } from "../state/saveToPhone";
 
 interface Props {
   /** Server path, e.g. an item's download_url or a ZIP/artifact path. */
@@ -34,7 +34,8 @@ export function SaveButton({ path, filename, label, className, children, item, s
       return;
     }
     try {
-      await device.saver!.save({ url: api.url(path).replace(/[?&]key=[^&]+/, ""), filename, headers: api.authHeaders() });
+      await device.saver!.save({ url: api.url(path).replace(/[?&]key=[^&]+/, ""), filename, mime: mimeOf(filename),
+        headers: api.authHeaders() });
       notify(`Saving ${filename} to the phone`, "good");
     } catch (e) {
       notify(`Could not save ${filename}: ${e instanceof Error ? e.message : String(e)}`, "bad");

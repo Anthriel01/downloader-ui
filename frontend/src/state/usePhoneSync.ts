@@ -15,7 +15,7 @@ const POLL_MS = 4000;
  *  sheet, saves finished files to the phone and tells the PC once each file is safely saved. */
 export function usePhoneSync() {
   const services = useServices();
-  const { api, device, pending, saved, notify } = services;
+  const { api, device, pending, saved, notify, store } = services;
   const { connected, jobs } = useLive();
   const net = useNetwork();
   const queue = useQueueLinks();
@@ -24,8 +24,13 @@ export function usePhoneSync() {
   latestQueue.current = queue;
 
   // Share sheet -> queue (or the pending list while the PC is away).
-  useEffect(() => device.inbox?.onShared((text) => void latestQueue.current(text, defaultQuality()).catch(
-    (e) => notify(e instanceof Error ? e.message : String(e), "bad"))), [device, notify]);
+  const lastShare = useRef({ text: "", at: 0 });
+  useEffect(() => device.inbox?.onShared((text) => {
+    const now = Date.now();
+    if (text === lastShare.current.text && now - lastShare.current.at < 10_000) return; // same share delivered twice
+    lastShare.current = { text, at: now };
+    void latestQueue.current(text, defaultQuality()).catch((e) => notify(e instanceof Error ? e.message : String(e), "bad"));
+  }), [device, notify]);
 
   // Links that waited: send them once the PC answers again.
   useEffect(() => {
@@ -60,13 +65,13 @@ export function usePhoneSync() {
   useEffect(() => {
     if (!device.saver || !saved) return;
     const tick = async () => {
-      const list = saved.list();
+      const list = saved.waiting();
       if (!list.length) return;
       let states: Record<string, string> = {};
       try { states = await device.saver!.states(list.map((f) => f.saveId)); } catch { return; }
       for (const f of list) {
         if (states[f.saveId] === "done") {
-          try { await api.delivered(f.jobId, f.itemId); saved.remove(f.itemId); } catch { /* PC away: next tick */ }
+          try { store.addJobs([await api.delivered(f.jobId, f.itemId)]); saved.markDelivered(f.itemId); } catch { /* PC away: next tick */ }
         } else if (states[f.saveId] === "failed") {
           saved.remove(f.itemId);
           notify("A file could not be saved to the phone. Tap save to try again.", "bad");
@@ -76,7 +81,7 @@ export function usePhoneSync() {
     void tick();
     const t = setInterval(() => void tick(), POLL_MS);
     return () => clearInterval(t);
-  }, [device, saved, api, notify]);
+  }, [device, saved, api, notify, store]);
 
 }
 

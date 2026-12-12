@@ -23,11 +23,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Share a link from Instagram, TikTok, YouTube... straight into the queue -->
-            <intent-filter>
+            <!-- Share a link from Instagram, TikTok, YouTube... straight into the queue.
+                 Some apps share the link with another type (text/*, or a video with the link as text). -->
+            <intent-filter android:label="@string/share_label">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="image/*" />
             </intent-filter>
 
         </activity>

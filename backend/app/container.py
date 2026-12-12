@@ -28,6 +28,7 @@ from .adapters import (
     YtDlpProber,
     YtDlpSectionDownloader,
 )
+from .adapters.cookie_folder import CookieFolderSettings
 from .adapters.gallerydl_extractor import MIXED_POST_PATTERN
 from .adapters.network import (
     FileAccessCodeStore,
@@ -141,7 +142,9 @@ def assemble(cfg: Config, *, settings: SettingsStore, jobs_repo: JobRepository, 
     """Wire services from given ports. Used by ``build_container`` and by tests (with fakes)."""
     broker = broker or SseEventBroker()
     parser = LinkParser()
-    runner = JobRunner(extractors, settings, progress_interval=progress_interval)
+    # Downloaders see a cookie folder as one merged file; the Settings screen sees the folder.
+    runtime = CookieFolderSettings(settings, cfg.data_dir / "cookies.merged.txt")
+    runner = JobRunner(extractors, runtime, progress_interval=progress_interval)
     job_service = JobService(jobs_repo, broker, runner, parser, opener)
     worker = DownloadWorker(job_service.execute, lambda: settings.get().concurrency)
     job_service.attach_worker(worker)
@@ -152,10 +155,10 @@ def assemble(cfg: Config, *, settings: SettingsStore, jobs_repo: JobRepository, 
         zip_service=ZipService(job_service, cfg.data_dir / "tmp"),
         thumbnails=ThumbnailService(thumbnail_fetcher or RequestsThumbnailFetcher(), cfg.data_dir / "thumbs"),
         extensions=extensions,
-        run_service=ExtensionRunService(extensions, runs_repo, broker, settings, opener),
+        run_service=ExtensionRunService(extensions, runs_repo, broker, runtime, opener),
         settings_service=SettingsService(settings),
         system_info=SystemInfoService(cfg.ffmpeg_location),
-        probe_service=ProbeService(prober or YtDlpProber(cfg.ffmpeg_location), settings),
+        probe_service=ProbeService(prober or YtDlpProber(cfg.ffmpeg_location), runtime),
         network=NetworkService(pc_cost or FixedNetworkCostProbe(), peers or NoPeerPathProbe()),
         data_policy=DataPolicyService(settings),
         history=DownloadHistory(jobs_repo),
@@ -183,9 +186,10 @@ def build_container(cfg: Config | None = None) -> Container:
     jobs_repo = _job_repository(cfg)
     prober = YtDlpProber(cfg.ffmpeg_location)
     extensions = ExtensionRegistry()
-    extensions.register(PopularVideosExtension(settings))
-    extensions.register(SpeechDatasetExtension(settings, ffmpeg_location=cfg.ffmpeg_location))
-    extensions.register(VideoCutExtension(settings, lookup=JobItemFileLookup(jobs_repo), prober=prober,
+    runtime = CookieFolderSettings(settings, cfg.data_dir / "cookies.merged.txt")  # cookie folder -> one file
+    extensions.register(PopularVideosExtension(runtime))
+    extensions.register(SpeechDatasetExtension(runtime, ffmpeg_location=cfg.ffmpeg_location))
+    extensions.register(VideoCutExtension(runtime, lookup=JobItemFileLookup(jobs_repo), prober=prober,
                                           downloader=YtDlpSectionDownloader(cfg.ffmpeg_location),
                                           cutter=FfmpegCutter(cfg.ffmpeg_location)))
 

@@ -21,7 +21,9 @@ export function PairScreen({ device, onPaired }: { device: Device; onPaired: (c:
       onPaired(conn);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      const vpn = await device.vpn?.active();
+      // Only a Tailscale address (100.64.0.0/10) needs Tailscale; a home network address does not.
+      const tailnet = /^https?:\/\/100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(baseUrl) || baseUrl.includes(".ts.net");
+      const vpn = tailnet ? await device.vpn?.active() : undefined;
       setError(vpn === false ? "Tailscale is off on this phone. Switch it on and try again." : msg);
     } finally {
       setBusy(false);

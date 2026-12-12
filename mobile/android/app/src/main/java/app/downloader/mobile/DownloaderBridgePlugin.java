@@ -4,6 +4,7 @@ import android.app.DownloadManager;
 import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
+import android.media.MediaScannerConnection;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -48,13 +49,26 @@ public class DownloaderBridgePlugin extends Plugin {
         if (text == null) return;
         JSObject e = new JSObject();
         e.put("text", text);
-        notifyListeners("shared", e);
+        notifyListeners("shared", e, true); // kept until the page listens (a share can arrive during start-up)
     }
 
+    /** The link in a share: apps put it in EXTRA_TEXT, sometimes only in the subject or the clip data. */
     private static String sharedText(Intent intent) {
         if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return null;
-        String text = intent.getStringExtra(Intent.EXTRA_TEXT);
-        return text == null || text.trim().isEmpty() ? null : text;
+        StringBuilder sb = new StringBuilder();
+        CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        if (text != null) sb.append(text);
+        String subject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+        if (subject != null) sb.append('\n').append(subject);
+        if (intent.getClipData() != null) {
+            for (int i = 0; i < intent.getClipData().getItemCount(); i++) {
+                CharSequence t = intent.getClipData().getItemAt(i).getText();
+                if (t != null) sb.append('\n').append(t);
+            }
+        }
+        String all = sb.toString();
+        intent.setAction(Intent.ACTION_MAIN); // handled: a config change must not deliver it again
+        return all.contains("http") ? all.trim() : null;
     }
 
     private ConnectivityManager connectivity() {
@@ -84,8 +98,8 @@ public class DownloaderBridgePlugin extends Plugin {
     public void save(PluginCall call) {
         String url = call.getString("url");
         String filename = call.getString("filename", "download");
+        filename = safeName(filename);
         if (url == null) { call.reject("url is required"); return; }
-        filename = filename.replaceAll("[\\\\/:*?\"<>|]", "_");
         DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
         JSObject headers = call.getObject("headers", new JSObject());
         for (Iterator<String> it = headers.keys(); it.hasNext(); ) {
@@ -93,15 +107,13 @@ public class DownloaderBridgePlugin extends Plugin {
             req.addRequestHeader(k, headers.optString(k));
         }
         String mime = call.getString("mime");
-        if (mime == null) {
-            String ext = MimeTypeMap.getFileExtensionFromUrl(filename);
-            mime = ext == null ? null : MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext.toLowerCase());
-        }
+        if (mime == null) mime = mimeFromName(filename);
         if (mime != null) req.setMimeType(mime);
         req.setTitle(filename);
         req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
         req.setAllowedOverMetered(true); // the UI already asked for big files on mobile data
-        req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Downloader/" + filename);
+        // Videos, photos and music go where the gallery and music apps look; anything else to Downloads.
+        req.setDestinationInExternalPublicDir(publicDirFor(mime), "Downloader/" + filename);
         DownloadManager dm = (DownloadManager) getContext().getSystemService(Context.DOWNLOAD_SERVICE);
         JSObject r = new JSObject();
         r.put("id", String.valueOf(dm.enqueue(req)));
@@ -120,6 +132,7 @@ public class DownloaderBridgePlugin extends Plugin {
                 try (Cursor c = dm.query(new DownloadManager.Query().setFilterById(Long.parseLong(id)))) {
                     if (c != null && c.moveToFirst()) {
                         int s = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                        if (s == DownloadManager.STATUS_SUCCESSFUL) scan(c);
                         state = s == DownloadManager.STATUS_SUCCESSFUL ? "done"
                             : s == DownloadManager.STATUS_FAILED ? "failed"
                             : s == DownloadManager.STATUS_RUNNING ? "running" : "pending";
@@ -134,6 +147,39 @@ public class DownloaderBridgePlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("states", states);
         call.resolve(r);
+    }
+
+    /** The download path is parsed as a URI: '#' or '?' would cut the name (and its extension) off. */
+    static String safeName(String name) {
+        String clean = name.replaceAll("[#?%:*\"<>|\\\\/]+", " ").replaceAll("\\s+", " ")
+                .replaceAll(" ?\\[ ?\\]", "").replaceAll(" (\\.[A-Za-z0-9]+)$", "$1").trim();
+        if (clean.startsWith(".")) clean = "file" + clean;
+        return clean.isEmpty() ? "download" : clean;
+    }
+
+    static String mimeFromName(String filename) {
+        int dot = filename.lastIndexOf('.');
+        if (dot < 0 || dot == filename.length() - 1) return null;
+        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(filename.substring(dot + 1).toLowerCase());
+    }
+
+    static String publicDirFor(String mime) {
+        if (mime == null) return Environment.DIRECTORY_DOWNLOADS;
+        if (mime.startsWith("video/")) return Environment.DIRECTORY_MOVIES;
+        if (mime.startsWith("image/")) return Environment.DIRECTORY_PICTURES;
+        if (mime.startsWith("audio/")) return Environment.DIRECTORY_MUSIC;
+        return Environment.DIRECTORY_DOWNLOADS;
+    }
+
+    /** Make sure the gallery lists a finished file right away. */
+    private void scan(Cursor c) {
+        try {
+            String uri = c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI));
+            String mime = c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_MEDIA_TYPE));
+            if (uri == null) return;
+            String path = Uri.parse(uri).getPath();
+            if (path != null) MediaScannerConnection.scanFile(getContext(), new String[] { path }, new String[] { mime }, null);
+        } catch (IllegalArgumentException ignored) { }
     }
 
     @PluginMethod

@@ -324,3 +324,41 @@ def test_delivery_drops_the_pc_copy_unless_kept(tmp_path, keep):
         assert (after["download_url"] is not None) is keep
         # Idempotent: a second report does not fail.
         assert client.post(f"/api/jobs/{job['id']}/items/{item['id']}/delivered").status_code == 200
+
+
+# ---------------------------------------------------------------- cookie folder
+
+def _cookie_line(domain, name, value):
+    return "\t".join([domain, "TRUE", "/", "TRUE", "0", name, value])
+
+
+def test_cookie_folder_is_merged_for_downloaders(tmp_path):
+    from app.adapters import InMemorySettingsStore
+    from app.adapters.cookie_folder import CookieFolderSettings
+    from app.domain import Settings
+
+    folder = tmp_path / "cookies"
+    folder.mkdir()
+    (folder / "a.txt").write_text("# Netscape HTTP Cookie File\n" + _cookie_line(".tiktok.com", "sid", "1") + "\n")
+    (folder / "b.txt").write_text("#HttpOnly_" + _cookie_line(".instagram.com", "sessionid", "2") + "\n"
+                                  + _cookie_line(".tiktok.com", "sid", "3") + "\n")
+    inner = InMemorySettingsStore(Settings(download_dir=str(tmp_path), cookies_file=str(folder)))
+    runtime = CookieFolderSettings(inner, tmp_path / "data" / "merged.txt")
+    merged = Path(runtime.get().cookies_file)
+    text = merged.read_text()
+    assert text.startswith("# Netscape HTTP Cookie File")
+    assert "#HttpOnly_.instagram.com" in text and text.count("\tsid\t") == 1 and "\tsid\t3" in text
+    assert inner.get().cookies_file == str(folder)  # the Settings screen keeps the folder
+
+
+def test_cookie_folder_accepted_by_settings(tmp_path):
+    folder = tmp_path / "cookies"
+    folder.mkdir()
+    (folder / "x.txt").write_text("# Netscape HTTP Cookie File\n")
+    c = make_container(tmp_path)
+    with TestClient(create_app(c, static_dir=None)) as client:
+        s = client.get("/api/settings").json()
+        assert client.put("/api/settings", json={**s, "cookies_file": str(folder)}).status_code == 200
+        empty = tmp_path / "empty"
+        empty.mkdir()
+        assert client.put("/api/settings", json={**s, "cookies_file": str(empty)}).status_code == 422

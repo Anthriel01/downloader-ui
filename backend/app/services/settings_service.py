@@ -23,8 +23,9 @@ class SettingsService:
         current = self._store.get()
         new = current.merged(changes)
         if "cookies_file" in changes and new.cookies_file.strip():
-            if not Path(new.cookies_file).expanduser().is_file():
-                raise ValueError(f"cookies_file not found: {new.cookies_file}")
+            target = Path(new.cookies_file).expanduser()
+            if not (target.is_file() or (target.is_dir() and any(target.glob("*.txt")))):
+                raise ValueError(f"cookies_file not found (a cookies.txt, or a folder of them): {new.cookies_file}")
         if "download_dir" in changes and new.download_dir != current.download_dir:
             self._check_writable(Path(new.download_dir).expanduser())
         self._store.save(new)

@@ -24,10 +24,16 @@ export class LocalConnectionStore implements ConnectionStore {
   clear() { localStorage.removeItem(this.key); }
 }
 
+const KEEP = 1000; // delivered records kept so old items are never saved again
+
 export class LocalSavedFiles implements SavedFiles {
   constructor(private key = "saved-files") {}
-  list() { return read<SavedFile[]>(this.key, []); }
-  add(f: SavedFile) { write(this.key, [...this.list().filter((x) => x.itemId !== f.itemId), f]); }
-  remove(itemId: string) { write(this.key, this.list().filter((x) => x.itemId !== itemId)); }
-  has(itemId: string) { return this.list().some((x) => x.itemId === itemId); }
+  private all() { return read<SavedFile[]>(this.key, []); }
+  waiting() { return this.all().filter((x) => !x.delivered); }
+  add(f: SavedFile) { write(this.key, [...this.all().filter((x) => x.itemId !== f.itemId), f].slice(-KEEP)); }
+  markDelivered(itemId: string) {
+    write(this.key, this.all().map((x) => (x.itemId === itemId ? { ...x, delivered: true } : x)));
+  }
+  remove(itemId: string) { write(this.key, this.all().filter((x) => x.itemId !== itemId)); }
+  has(itemId: string) { return this.all().some((x) => x.itemId === itemId); }
 }

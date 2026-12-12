@@ -53,11 +53,14 @@ export interface ConnectionStore {
   clear(): void;
 }
 
-/** Files handed to the system downloader, waiting to be reported to the PC as delivered. */
-export interface SavedFile { saveId: string; jobId: string; itemId: string }
+/** Files handed to the system downloader. A record stays after delivery, so a file is never saved twice. */
+export interface SavedFile { saveId: string; jobId: string; itemId: string; delivered?: boolean }
 export interface SavedFiles {
-  list(): SavedFile[];
+  /** Saved but not yet reported to the PC. */
+  waiting(): SavedFile[];
   add(f: SavedFile): void;
+  markDelivered(itemId: string): void;
+  /** Forget a failed save so it can be tried again. */
   remove(itemId: string): void;
   has(itemId: string): boolean;
 }

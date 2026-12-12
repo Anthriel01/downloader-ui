@@ -4,4 +4,5 @@
     <string name="title_activity_main">Downloader</string>
     <string name="package_name">app.downloader.mobile</string>
     <string name="custom_url_scheme">app.downloader.mobile</string>
+    <string name="share_label">Download</string>
 </resources>
