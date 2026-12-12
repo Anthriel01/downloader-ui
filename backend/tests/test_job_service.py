@@ -221,3 +221,29 @@ def test_recover_interrupted(tmp):
     j1 = c.job_service.get("j1")
     assert j1.status == S.FAILED and "Interrupted" in j1.error
     assert c.job_service.get("j2").status == S.DONE
+
+
+def test_deletes_are_broadcast_to_every_client(tmp):
+    c = make_container(tmp, [FakeExtractor(items=[MediaKind.VIDEO])])
+    removed: list[list[str]] = []
+    c.broker.publish_removed = lambda ids: removed.append(list(ids))
+
+    async def scenario():
+        await c.start()
+        ids = [c.job_service.create_from_text([f"https://site.example/{n}"], Quality.BEST).jobs[0].id for n in "ab"]
+        await wait_until(lambda: all(c.job_service.get(i).is_terminal for i in ids))
+        c.job_service.delete(ids[0])
+        c.job_service.clear_finished()
+        await c.stop()
+        return ids
+
+    ids = run(scenario())
+    assert removed == [[ids[0]], [ids[1]]]
+
+
+def test_delete_of_missing_job_is_404_and_ignored_by_ui_contract(tmp):
+    from fastapi.testclient import TestClient
+    from app.main import create_app
+    c = make_container(tmp)
+    with TestClient(create_app(c, static_dir=None)) as client:
+        assert client.delete("/api/jobs/nope").status_code == 404

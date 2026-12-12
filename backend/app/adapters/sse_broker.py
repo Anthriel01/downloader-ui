@@ -80,6 +80,13 @@ class SseEventBroker:
     def publish(self, job: Job) -> None:
         self._broadcast(Event("job", json.dumps(job.to_public(), ensure_ascii=False)))
 
+    def publish_removed(self, job_ids: list[str]) -> None:
+        if job_ids:
+            self._broadcast(Event("removed", json.dumps({"kind": "job", "ids": job_ids})))
+
+    def publish_run_removed(self, run_id: str) -> None:
+        self._broadcast(Event("removed", json.dumps({"kind": "run", "ids": [run_id]})))
+
     def publish_run(self, run: Run) -> None:
         self._broadcast(Event("run", json.dumps(run.to_public(), ensure_ascii=False)))
 

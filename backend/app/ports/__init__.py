@@ -70,10 +70,13 @@ class RunRepository(Protocol):
 
 class EventPublisher(Protocol):
     def publish(self, job: Job) -> None: ...
+    def publish_removed(self, job_ids: list[str]) -> None:
+        """Tell every open client (PC browser, phone) that these jobs are gone."""
 
 
 class RunEventPublisher(Protocol):
     def publish_run(self, run: Run) -> None: ...
+    def publish_run_removed(self, run_id: str) -> None: ...
 
 
 class EventSubscription(Protocol):

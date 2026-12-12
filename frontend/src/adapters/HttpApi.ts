@@ -46,6 +46,8 @@ export class HttpApi implements Api {
     } finally {
       clearTimeout(timer);
     }
+    // Deleting something that is already gone (cleared on the other device) is fine.
+    if (r.status === 404 && init.method === "DELETE") return undefined as T;
     if (!r.ok) {
       let msg: unknown = `${r.status} ${r.statusText}`;
       try { const b = await r.json(); msg = b.detail ?? b.error ?? msg; } catch { /* keep status text */ }
@@ -105,6 +107,7 @@ export class HttpApi implements Api {
     es.onerror = () => h.onConnection(false); // EventSource reconnects by itself
     es.addEventListener("job", (e) => h.onJob(JSON.parse((e as MessageEvent).data)));
     es.addEventListener("run", (e) => h.onRun(JSON.parse((e as MessageEvent).data)));
+    es.addEventListener("removed", (e) => h.onRemoved(JSON.parse((e as MessageEvent).data)));
     return () => es.close();
   }
 }

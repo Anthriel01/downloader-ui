@@ -110,15 +110,17 @@ class JobService:
             if not job.is_terminal and self.worker:
                 self.worker.cancel(job_id)
             self._repo.delete(job_id)
+        self._publisher.publish_removed([job_id])
 
     def clear_finished(self) -> int:
-        n = 0
+        gone: list[str] = []
         with self._lock:
             for job in self._repo.list():
                 if job.is_terminal:
                     self._repo.delete(job.id)
-                    n += 1
-        return n
+                    gone.append(job.id)
+        self._publisher.publish_removed(gone)
+        return len(gone)
 
     def recover_interrupted(self) -> int:
         """Called once at startup: jobs that were mid-flight cannot be resumed."""

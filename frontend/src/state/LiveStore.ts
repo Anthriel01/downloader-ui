@@ -24,6 +24,11 @@ export class LiveStore {
     return this.api.subscribe({
       onJob: (job) => this.addJobs([job]),
       onRun: (run) => this.addRun(run),
+      onRemoved: ({ kind, ids }) => {
+        const gone = new Set(ids);
+        if (kind === "job") this.dropJobs((j) => gone.has(j.id));
+        else this.set({ runs: this.state.runs.filter((r) => !gone.has(r.id)) });
+      },
       onConnection: (connected) => {
         this.set({ connected });
         if (connected) void this.resync();

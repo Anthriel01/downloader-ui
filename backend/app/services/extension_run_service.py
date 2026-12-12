@@ -139,6 +139,7 @@ class ExtensionRunService:
                 if token:
                     token.set()
             self._repo.delete(run_id)
+        self._publisher.publish_run_removed(run_id)
 
     def recover_interrupted(self) -> int:
         n = 0

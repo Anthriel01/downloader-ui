@@ -35,6 +35,8 @@ export interface ProbeApi {
 export interface EventHandlers {
   onJob(job: Job): void;
   onRun(run: Run): void;
+  /** Jobs or runs deleted on any device. */
+  onRemoved(e: { kind: "job" | "run"; ids: string[] }): void;
   onConnection(connected: boolean): void;
 }
 export interface EventsApi {
