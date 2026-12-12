@@ -1,0 +1,12 @@
+{
+  "appId": "app.downloader.mobile",
+  "appName": "Downloader",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "backgroundColor": "#000000"
+  }
+}

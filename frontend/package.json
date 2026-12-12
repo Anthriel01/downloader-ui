@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:mobile": "tsc -b && vite build --outDir ../mobile/www --emptyOutDir"
   },
   "dependencies": {
     "@capacitor/core": "^9.2.0",
