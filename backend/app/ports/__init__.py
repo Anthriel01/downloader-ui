@@ -12,9 +12,11 @@ from ..domain import (
     DownloadResult,
     ExtensionManifest,
     Job,
+    LinkCost,
     LocalMedia,
     MediaInfo,
     MediaItem,
+    PeerPath,
     ProbeInfo,
     ResolvedSource,
     ResolveOptions,
@@ -138,6 +140,37 @@ class SectionDownloader(Protocol):
         """Fallback: the whole media (best quality, mp4 preferred) into ``dest_dir``."""
 
 
+class NetworkCostProbe(Protocol):
+    def cost(self) -> LinkCost:
+        """Cost of this PC's internet link right now (cached by the adapter; never raises)."""
+
+
+class PeerPathProbe(Protocol):
+    def path_to(self, address: str) -> tuple[PeerPath, str | None]:
+        """How bytes travel to the VPN peer at ``address``: ``(path, relay_region)``. Never raises."""
+
+
+class VpnController(Protocol):
+    def is_up(self) -> bool: ...
+
+    def up(self) -> None:
+        """Connect; raises DownloaderError with a readable message on failure."""
+
+    def down(self) -> None: ...
+
+    def addresses(self) -> list[str]:
+        """This device's VPN addresses (IPv4 first), empty while disconnected."""
+
+    def dns_name(self) -> str | None: ...
+
+
+class AccessCodeStore(Protocol):
+    def get(self) -> str:
+        """The phone pairing code, created on first use."""
+
+    def rotate(self) -> str: ...
+
+
 class RunContext(Protocol):
     def log(self, msg: str) -> None: ...
     def progress(self, pct: float) -> None: ...
@@ -159,7 +192,7 @@ class Extension(Protocol):
 
 
 __all__ = [
-    "Clock", "EventPublisher", "EventSource", "EventSubscription", "Extension", "Extractor", "FileOpener",
-    "JobRepository", "MediaCutter", "MediaFileLookup", "MediaProber", "ProgressCallback", "RunContext",
-    "RunEventPublisher", "RunRepository", "SectionDownloader", "SettingsStore", "ThumbnailFetcher",
+    "AccessCodeStore", "Clock", "EventPublisher", "EventSource", "EventSubscription", "Extension", "Extractor", "FileOpener",
+    "JobRepository", "MediaCutter", "MediaFileLookup", "MediaProber", "NetworkCostProbe", "PeerPathProbe", "ProgressCallback", "RunContext",
+    "RunEventPublisher", "RunRepository", "SectionDownloader", "SettingsStore", "ThumbnailFetcher", "VpnController",
 ]

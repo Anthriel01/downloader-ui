@@ -69,6 +69,7 @@ class MediaItem:
     status: ItemStatus = ItemStatus.PENDING
     progress: float = 0.0
     error: str | None = None
+    delivered: bool = False  # a phone received the file (the PC copy may be gone)
     # --- internal (never exposed through the API) ---
     file_path: str | None = None
     source: dict[str, Any] = field(default_factory=dict)  # opaque, owned by the extractor
@@ -94,6 +95,7 @@ class MediaItem:
             "status": self.status.value,
             "progress": round(float(self.progress), 1),
             "error": self.error,
+            "delivered": self.delivered,
             "download_url": self.download_url(job_id),
         }
 
@@ -131,6 +133,7 @@ class Job:
     extractor: str | None = None
     created_at: str = field(default_factory=utcnow_iso)
     finished_at: str | None = None
+    data_saver: bool = False  # downloaded with the data saver (smallest formats, capped quality)
     # --- internal ---
     output_dir: str | None = None
     thumbnail_source: str | None = None
@@ -184,6 +187,7 @@ class Job:
             "extractor": self.extractor,
             "created_at": self.created_at,
             "finished_at": self.finished_at,
+            "data_saver": self.data_saver,
         }
 
     def to_record(self) -> dict[str, Any]:
@@ -204,6 +208,8 @@ class Job:
 
 
 COOKIE_BROWSERS = ("", "chrome", "edge", "firefox", "brave")
+DATA_SAVER_MODES = ("auto", "on", "off")
+SAVER_QUALITIES = ("1080p", "720p", "480p", "audio")
 DEFAULT_FILENAME_TEMPLATE = "%(title).80B [%(id)s].%(ext)s"
 
 
@@ -215,6 +221,11 @@ class Settings:
     cookies_file: str = ""
     filename_template: str = DEFAULT_FILENAME_TEMPLATE
     save_to_subfolders: bool = True
+    # --- data saving (see domain/network.py) ---
+    data_saver: str = "auto"          # auto | on | off
+    saver_quality: str = "720p"       # quality cap while the saver is on: 1080p | 720p | 480p | audio
+    confirm_above_mb: int = 100       # ask before a transfer bigger than this while the saver is on; 0 = never
+    keep_after_delivery: bool = False  # keep the PC copy after the phone received a file
 
     def validate(self) -> "Settings":
         if not isinstance(self.concurrency, int) or not 1 <= self.concurrency <= 6:
@@ -223,6 +234,12 @@ class Settings:
             raise ValueError("cookies_browser must be one of: " + ", ".join(repr(b) for b in COOKIE_BROWSERS))
         if not str(self.download_dir).strip():
             raise ValueError("download_dir must not be empty")
+        if self.data_saver not in DATA_SAVER_MODES:
+            raise ValueError("data_saver must be one of: auto, on, off")
+        if self.saver_quality not in SAVER_QUALITIES:
+            raise ValueError("saver_quality must be one of: " + ", ".join(SAVER_QUALITIES))
+        if not isinstance(self.confirm_above_mb, int) or not 0 <= self.confirm_above_mb <= 100_000:
+            raise ValueError("confirm_above_mb must be a whole number between 0 and 100000")
         tpl = (self.filename_template or "").strip()
         if not tpl:
             self.filename_template = DEFAULT_FILENAME_TEMPLATE
@@ -243,6 +260,10 @@ class Settings:
             "cookies_file": self.cookies_file,
             "filename_template": self.filename_template,
             "save_to_subfolders": self.save_to_subfolders,
+            "data_saver": self.data_saver,
+            "saver_quality": self.saver_quality,
+            "confirm_above_mb": self.confirm_above_mb,
+            "keep_after_delivery": self.keep_after_delivery,
         }
 
     def merged(self, changes: dict[str, Any]) -> "Settings":
@@ -291,6 +312,7 @@ class DownloadOptions:
     cookies_browser: str = ""
     cookies_file: str = ""
     page_url: str = ""
+    smallest_formats: bool = False  # data saver: among equal resolutions pick the smallest file
 
 
 @dataclass

@@ -4,15 +4,15 @@ from __future__ import annotations
 import os
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
-from ..domain import NotFound, Quality
+from ..domain import DataPolicy, NotFound, Quality
 from ..services import JobService, ThumbnailService, ZipService
 from ..services.job_service import CreateResult
-from .deps import get_job_service, get_thumbnails, get_zip_service
+from .deps import get_container, get_data_policy, get_job_service, get_thumbnails, get_zip_service
 
 router = APIRouter(prefix="/api", tags=["jobs"])
 
@@ -30,12 +30,22 @@ def _create_out(result: CreateResult) -> dict:
         "batch_id": result.batch_id,
         "jobs": [j.to_public() for j in result.jobs],
         "rejected": [r.to_public() for r in result.rejected],
+        "reused": [j.to_public() for j in result.reused],
     }
 
 
+def _create(request: Request, svc: JobService, policy: DataPolicy, chunks: list[str], quality: str) -> dict:
+    """With the data saver on: quality is capped, the smallest formats are picked, and links that are
+    already downloaded in that quality are reused instead of fetched again."""
+    history = get_container(request).history if policy.saver else None
+    return _create_out(svc.create_from_text(chunks, policy.cap(Quality(quality)), data_saver=policy.saver,
+                                            history=history))
+
+
 @router.post("/jobs")
-def create_jobs(body: CreateJobsIn, svc: JobService = Depends(get_job_service)) -> dict:
-    return _create_out(svc.create_from_text(body.urls, Quality(body.quality)))
+def create_jobs(body: CreateJobsIn, request: Request, svc: JobService = Depends(get_job_service),
+                policy: DataPolicy = Depends(get_data_policy)) -> dict:
+    return _create(request, svc, policy, body.urls, body.quality)
 
 
 def _decode(raw: bytes) -> str:
@@ -48,8 +58,9 @@ def _decode(raw: bytes) -> str:
 
 
 @router.post("/jobs/upload")
-async def upload_jobs(file: UploadFile = File(...), quality: str = Form("best"),
-                      svc: JobService = Depends(get_job_service)) -> dict:
+async def upload_jobs(request: Request, file: UploadFile = File(...), quality: str = Form("best"),
+                      svc: JobService = Depends(get_job_service),
+                      policy: DataPolicy = Depends(get_data_policy)) -> dict:
     if quality not in ("best", "1080p", "720p", "480p", "audio"):
         raise HTTPException(422, "quality must be one of best, 1080p, 720p, 480p, audio")
     name = (file.filename or "").lower()
@@ -60,7 +71,7 @@ async def upload_jobs(file: UploadFile = File(...), quality: str = Form("best"),
         raise HTTPException(413, "File too large (max 2 MB)")
     if b"\x00" in raw[:4096] and not raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
         raise HTTPException(415, "This does not look like a text file")
-    return _create_out(svc.create_from_text([_decode(raw)], Quality(quality)))
+    return _create(request, svc, policy, [_decode(raw)], quality)
 
 
 @router.get("/jobs")

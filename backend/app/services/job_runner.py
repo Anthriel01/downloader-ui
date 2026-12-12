@@ -159,7 +159,7 @@ class JobRunner:
 
         dopts = DownloadOptions(quality=job.quality, filename_template=settings.filename_template,
                                 cookies_browser=settings.cookies_browser, cookies_file=settings.cookies_file,
-                                page_url=job.url)
+                                page_url=job.url, smallest_formats=job.data_saver)
         for item in job.items:
             if cancel.is_set():
                 return

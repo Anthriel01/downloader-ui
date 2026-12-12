@@ -28,9 +28,9 @@ def _wait_done(client, job_id):
 
 
 JOB_KEYS = {"id", "batch_id", "url", "platform", "status", "quality", "title", "uploader", "thumbnail", "progress",
-            "speed_bps", "eta_s", "items", "error", "extractor", "created_at", "finished_at"}
+            "speed_bps", "eta_s", "items", "error", "extractor", "created_at", "finished_at", "data_saver"}
 ITEM_KEYS = {"id", "kind", "index", "title", "thumbnail", "filename", "size_bytes", "width", "height", "duration_s",
-             "status", "progress", "error", "download_url"}
+             "status", "progress", "error", "delivered", "download_url"}
 
 
 def test_health(setup):
@@ -46,7 +46,7 @@ def test_create_list_get_and_shapes(setup):
                                        "quality": "720p"})
     assert r.status_code == 200
     body = r.json()
-    assert set(body) == {"batch_id", "jobs", "rejected"}
+    assert set(body) == {"batch_id", "jobs", "rejected", "reused"}
     assert len(body["jobs"]) == 1 and body["jobs"][0]["quality"] == "720p"
     assert set(body["jobs"][0]) == JOB_KEYS
     assert {x["reason"] for x in body["rejected"]} == {"No link found", "Duplicate link"}
@@ -142,7 +142,8 @@ def test_settings_get_put(setup):
     client, _, _ = setup
     s = client.get("/api/settings").json()
     assert set(s) == {"download_dir", "concurrency", "cookies_browser", "cookies_file", "filename_template",
-                      "save_to_subfolders"}
+                      "save_to_subfolders", "data_saver", "saver_quality", "confirm_above_mb",
+                      "keep_after_delivery"}
     r = client.put("/api/settings", json={**s, "concurrency": 4, "cookies_browser": "firefox"})
     assert r.status_code == 200 and r.json()["concurrency"] == 4 and r.json()["cookies_browser"] == "firefox"
     assert client.put("/api/settings", json={"concurrency": 9}).status_code == 422

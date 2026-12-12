@@ -18,6 +18,7 @@ from ..domain import ExtractionError, MediaKind, NoMediaFound, ProbeInfo
 from ..domain.errors import classify, clean_raw
 from .ffmpeg_cutter import find_ffmpeg, is_progress_line, parse_progress_seconds
 from .process import run_streaming
+from .ytdlp_sizes import size_estimates
 from .ytdlp_extractor import _float, _kind, _Logger, _platform, _thumb, _to_error, base_opts
 
 # H.264/AAC up to 1080p first: plays in every browser, stream-copies into mp4 ("fast") and keeps a
@@ -65,6 +66,7 @@ class YtDlpProber:
             platform=_platform(info),
             duration_s=None if live else _float(info.get("duration")),
             thumbnail=_thumb(info),
+            size_estimates=None if live else size_estimates(info),
             has_video=has_video,
             is_live=live,
         )

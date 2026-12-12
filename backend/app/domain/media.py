@@ -22,13 +22,15 @@ class ProbeInfo:
     platform: str | None
     duration_s: float | None
     thumbnail: str | None
+    size_estimates: dict[str, int] | None = None  # quality -> approximate bytes
     # --- internal ---
     has_video: bool | None = None  # None = unknown
     is_live: bool = False
 
     def to_public(self) -> dict[str, Any]:
         return {"title": self.title, "uploader": self.uploader, "platform": self.platform,
-                "duration_s": self.duration_s, "thumbnail": self.thumbnail}
+                "duration_s": self.duration_s, "thumbnail": self.thumbnail,
+                "size_estimates": dict(self.size_estimates or {})}
 
 
 @dataclass(frozen=True)

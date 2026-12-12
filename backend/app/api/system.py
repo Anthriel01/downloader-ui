@@ -24,6 +24,10 @@ class SettingsIn(BaseModel):
     cookies_file: str | None = Field(None, max_length=400)
     filename_template: str | None = Field(None, max_length=200)
     save_to_subfolders: bool | None = None
+    data_saver: Literal["auto", "on", "off"] | None = None
+    saver_quality: Literal["1080p", "720p", "480p", "audio"] | None = None
+    confirm_above_mb: int | None = Field(None, ge=0, le=100_000)
+    keep_after_delivery: bool | None = None
 
 
 @router.get("/settings")

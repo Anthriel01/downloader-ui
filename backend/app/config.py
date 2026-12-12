@@ -27,6 +27,7 @@ class Config:
     allowed_origins: tuple[str, ...] = DEV_ORIGINS
     allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost", "::1", "[::1]")
     log_level: str = "INFO"
+    remote: bool = False  # phone mode: accept paired VPN peers (see api/remote_guard.py)
     extra: dict[str, str] = field(default_factory=dict)
 
     @classmethod
@@ -42,4 +43,5 @@ class Config:
             allowed_origins=DEV_ORIGINS + _csv(e.get("MG_ALLOWED_ORIGINS")),
             allowed_hosts=base.allowed_hosts + _csv(e.get("MG_ALLOWED_HOSTS")),
             log_level=(e.get("MG_LOG_LEVEL") or base.log_level).upper(),
+            remote=(e.get("MG_REMOTE") or "").strip().lower() in ("1", "true", "yes", "on"),
         )

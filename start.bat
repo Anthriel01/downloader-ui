@@ -24,13 +24,27 @@ if errorlevel 1 (
     copy /y "backend\requirements.txt" "backend\.venv\.ok" >nul
 )
 
-if not exist "backend\app\static\index.html" (
+rem Rebuild the interface only when frontend/ changed (its git tree id is kept next to the build).
+set "UI_REV=none"
+for /f %%i in ('git rev-parse HEAD:frontend 2^>nul') do set "UI_REV=%%i"
+set "BUILT_REV="
+if exist "backend\app\static\.rev" set /p BUILT_REV=<"backend\app\static\.rev"
+set "NEED_UI="
+if not exist "backend\app\static\index.html" set "NEED_UI=1"
+if not "%UI_REV%"=="none" if not "%UI_REV%"=="%BUILT_REV%" set "NEED_UI=1"
+if defined NEED_UI (
     where npm >nul 2>&1 || (echo Node.js was not found. Install it first. & goto :fail)
-    echo Building the interface, first run only...
+    echo Building the interface ^(only after an update^)...
     pushd frontend
-    call npm install || goto :fail
+    if not exist node_modules call npm install || goto :fail
     call npm run build || goto :fail
     popd
+    >"backend\app\static\.rev" echo %UI_REV%
+)
+
+if /i "%~1"=="--setup-only" (
+    start "" phone-mode.bat
+    exit /b 0
 )
 
 echo Downloader runs at http://127.0.0.1:8787  (close this window to stop it)

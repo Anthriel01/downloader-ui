@@ -14,7 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 
 from .api import api_router
-from .api.security import LocalOnlyGuard
+from .api.remote_guard import AccessGuard
 from .config import STATIC_DIR, Config
 from .container import Container, build_container
 from .domain import Conflict, NotFound
@@ -57,7 +57,12 @@ def create_app(container: Container | None = None, *, config: Config | None = No
 
     app.include_router(api_router())
     _mount_spa(app, static_dir)
-    app.add_middleware(LocalOnlyGuard, allowed_origins=cfg.allowed_origins, allowed_hosts=cfg.allowed_hosts)
+    def access_code() -> str:
+        c = getattr(app.state, "container", None)
+        return c.access_codes.get() if c else ""
+
+    app.add_middleware(AccessGuard, allowed_origins=cfg.allowed_origins, allowed_hosts=cfg.allowed_hosts,
+                       remote_enabled=lambda: cfg.remote, access_code=access_code)
     return app
 
 

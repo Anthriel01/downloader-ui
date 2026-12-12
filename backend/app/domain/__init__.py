@@ -10,6 +10,7 @@ from .errors import (
     humanize,
 )
 from .extensions import Artifact, ExtensionField, ExtensionManifest, Run, RunStatus
+from .network import DataPolicy, DataSaverMode, LinkCost, NetworkSnapshot, PeerPath
 from .media import LocalMedia, MediaInfo, ProbeInfo, check_clip_range, clip_tag, format_ts
 from .models import (
     DownloadOptions,
@@ -28,7 +29,7 @@ from .models import (
 )
 
 __all__ = [
-    "Artifact", "Conflict", "DownloadOptions", "DownloadResult", "DownloaderError", "ExtensionField",
+    "Artifact", "Conflict", "DataPolicy", "DataSaverMode", "LinkCost", "NetworkSnapshot", "PeerPath", "DownloadOptions", "DownloadResult", "DownloaderError", "ExtensionField",
     "ExtensionManifest", "ExtractionError", "ItemStatus", "Job", "JobStatus", "LocalMedia", "MediaInfo", "MediaItem",
     "MediaKind", "NoMediaFound", "NotFound", "OperationCancelled", "ProbeInfo", "Quality", "ResolveOptions",
     "ResolvedItem", "ResolvedSource", "Run", "RunStatus", "Settings", "UnsupportedUrl", "check_clip_range",

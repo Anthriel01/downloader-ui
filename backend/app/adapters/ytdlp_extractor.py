@@ -71,6 +71,13 @@ def _format_for(quality: Quality) -> str:
     return "bv*+ba/b"
 
 
+def format_sort(smallest: bool) -> list[str]:
+    """Normal: best resolution/fps. Data saver: same resolution cap, then 30 fps and the smallest file."""
+    if smallest:
+        return ["res", "fps:30", "+size", "+br", "ext:mp4:m4a"]
+    return ["res", "fps", "ext:mp4:m4a"]
+
+
 def _platform(info: dict[str, Any]) -> str | None:
     raw = info.get("extractor") or info.get("ie_key") or info.get("extractor_key") or ""
     raw = str(raw).split(":")[0].lower()
@@ -310,7 +317,7 @@ class YtDlpExtractor:
         o = self._base_opts(opts.cookies_browser, opts.cookies_file, logger)
         o.update({
             "format": _format_for(opts.quality),
-            "format_sort": ["res", "fps", "ext:mp4:m4a"],
+            "format_sort": format_sort(opts.smallest_formats),
             "outtmpl": {"default": str(dest / template)},
             "trim_file_name": trim,
             "progress_hooks": [hook],

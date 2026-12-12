@@ -29,17 +29,31 @@ from .adapters import (
     YtDlpSectionDownloader,
 )
 from .adapters.gallerydl_extractor import MIXED_POST_PATTERN
+from .adapters.network import (
+    FileAccessCodeStore,
+    FixedNetworkCostProbe,
+    InMemoryAccessCodeStore,
+    NoPeerPathProbe,
+    TailscaleCli,
+    WindowsNetworkCostProbe,
+)
 from .config import Config
 from .extensions import PopularVideosExtension, SpeechDatasetExtension, VideoCutExtension
 from .ports import (
+    AccessCodeStore,
     Clock,
     FileOpener,
     JobRepository,
     MediaProber,
+    NetworkCostProbe,
+    PeerPathProbe,
     RunRepository,
     SettingsStore,
 )
 from .services import (
+    DataPolicyService,
+    DeliveryService,
+    DownloadHistory,
     DownloadWorker,
     ExtensionRegistry,
     ExtensionRunService,
@@ -48,6 +62,7 @@ from .services import (
     JobRunner,
     JobService,
     LinkParser,
+    NetworkService,
     ProbeService,
     SettingsService,
     SystemInfoService,
@@ -78,6 +93,12 @@ class Container:
     settings_service: SettingsService
     system_info: SystemInfoService
     probe_service: ProbeService
+    network: NetworkService
+    data_policy: DataPolicyService
+    history: DownloadHistory
+    delivery: DeliveryService
+    access_codes: AccessCodeStore
+    vpn: TailscaleCli | None = None
     heartbeat_s: float = 15.0
     extra: dict[str, Any] = field(default_factory=dict)
 
@@ -114,7 +135,9 @@ def _run_repository(cfg: Config) -> RunRepository:
 def assemble(cfg: Config, *, settings: SettingsStore, jobs_repo: JobRepository, runs_repo: RunRepository,
              extractors: ExtractorRegistry, opener: FileOpener, extensions: ExtensionRegistry | None = None,
              thumbnail_fetcher=None, broker: SseEventBroker | None = None,
-             progress_interval: float = 0.3, prober: MediaProber | None = None) -> Container:
+             progress_interval: float = 0.3, prober: MediaProber | None = None,
+             pc_cost: NetworkCostProbe | None = None, peers: PeerPathProbe | None = None,
+             access_codes: AccessCodeStore | None = None, vpn: TailscaleCli | None = None) -> Container:
     """Wire services from given ports. Used by ``build_container`` and by tests (with fakes)."""
     broker = broker or SseEventBroker()
     parser = LinkParser()
@@ -133,6 +156,12 @@ def assemble(cfg: Config, *, settings: SettingsStore, jobs_repo: JobRepository, 
         settings_service=SettingsService(settings),
         system_info=SystemInfoService(cfg.ffmpeg_location),
         probe_service=ProbeService(prober or YtDlpProber(cfg.ffmpeg_location), settings),
+        network=NetworkService(pc_cost or FixedNetworkCostProbe(), peers or NoPeerPathProbe()),
+        data_policy=DataPolicyService(settings),
+        history=DownloadHistory(jobs_repo),
+        delivery=DeliveryService(job_service, settings),
+        access_codes=access_codes or InMemoryAccessCodeStore(),
+        vpn=vpn,
     )
 
 
@@ -163,5 +192,9 @@ def build_container(cfg: Config | None = None) -> Container:
     if not (cfg.ffmpeg_location or shutil.which("ffmpeg")):
         log.warning("ffmpeg not found on PATH: merging formats / audio extraction will fail")
 
+    tailscale = TailscaleCli()
     return assemble(cfg, settings=settings, jobs_repo=jobs_repo, runs_repo=_run_repository(cfg),
-                    extractors=extractors, opener=WindowsFileOpener(), extensions=extensions, prober=prober)
+                    extractors=extractors, opener=WindowsFileOpener(), extensions=extensions, prober=prober,
+                    pc_cost=WindowsNetworkCostProbe(), peers=tailscale if tailscale.available else NoPeerPathProbe(),
+                    access_codes=FileAccessCodeStore(cfg.data_dir / "remote.json"),
+                    vpn=tailscale if tailscale.available else None)

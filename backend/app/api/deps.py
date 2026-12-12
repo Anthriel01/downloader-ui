@@ -50,3 +50,20 @@ def get_probe_service(request: Request) -> ProbeService:
 
 def get_system_info(request: Request) -> SystemInfoService:
     return get_container(request).system_info
+
+
+def client_address(request: Request) -> str:
+    return request.client.host if request.client else ""
+
+
+def is_local_request(request: Request) -> bool:
+    return client_address(request) in ("127.0.0.1", "::1", "localhost", "testclient")
+
+
+def get_network_snapshot(request: Request):
+    """Both links for this request: the PC's, and the phone's (``X-Client-Network`` header)."""
+    return get_container(request).network.snapshot(client_address(request), request.headers.get("x-client-network"))
+
+
+def get_data_policy(request: Request):
+    return get_container(request).data_policy.policy(get_network_snapshot(request))

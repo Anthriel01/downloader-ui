@@ -336,7 +336,7 @@ def test_ytdlp_prober_with_fake_ydl():
     fake = _FakeYDL(info)
     p = YtDlpProber(ydl_factory=fake).probe("https://y/v", cookies_browser="firefox")
     assert p.to_public() == {"title": "T", "uploader": "U", "platform": "youtube", "duration_s": 212.0,
-                             "thumbnail": "https://t/x.jpg"}
+                             "thumbnail": "https://t/x.jpg", "size_estimates": {}}
     assert p.has_video is True and fake.opts["noplaylist"] is True and fake.opts["cookiesfrombrowser"][0] == "firefox"
     with pytest.raises(ExtractionError, match="playlist"):
         YtDlpProber(ydl_factory=_FakeYDL({"_type": "playlist", "entries": []})).probe("https://y/p")
@@ -373,7 +373,8 @@ def test_probe_api(tmp):
         r = client.post("/api/probe", json={"url": "https://www.youtube.com/watch?v=abc"})
         assert r.status_code == 200 and r.json() == {"title": "Clip source", "uploader": "someone",
                                                      "platform": "youtube", "duration_s": 60.0,
-                                                     "thumbnail": "https://i.ytimg.com/vi/x/hq.jpg"}
+                                                     "thumbnail": "https://i.ytimg.com/vi/x/hq.jpg",
+                                                     "size_estimates": {}}
         bad = client.post("/api/probe", json={"url": "file:///C:/Windows/win.ini"})
         assert bad.status_code == 422 and bad.json() == {"detail": "Only http:// and https:// links are supported",
                                                          "code": "invalid_url"}

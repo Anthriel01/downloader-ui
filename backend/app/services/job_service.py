@@ -6,6 +6,7 @@ import threading
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from ..domain import Conflict, ItemStatus, Job, JobStatus, NotFound, Quality
 from ..ports import EventPublisher, FileOpener, JobRepository
@@ -13,6 +14,9 @@ from .download_worker import DownloadWorker
 from ..shared.filenames import is_within
 from .job_runner import JobRunner
 from .link_parser import LinkParser, Rejected
+
+if TYPE_CHECKING:
+    from .download_history import DownloadHistory
 
 log = logging.getLogger(__name__)
 
@@ -24,6 +28,7 @@ class CreateResult:
     batch_id: str
     jobs: list[Job]
     rejected: list[Rejected] = field(default_factory=list)
+    reused: list[Job] = field(default_factory=list)  # finished earlier, files still on disk: not downloaded again
 
 
 class JobService:
@@ -51,19 +56,26 @@ class JobService:
         return job
 
     # ------------------------------------------------------------------ commands
-    def create_from_text(self, chunks: list[str], quality: Quality) -> CreateResult:
+    def create_from_text(self, chunks: list[str], quality: Quality, *, data_saver: bool = False,
+                         history: "DownloadHistory | None" = None) -> CreateResult:
+        """``history``: when given, links already downloaded in this quality are reused, not fetched again."""
         parsed = self._parser.parse_many(chunks)
         batch_id = uuid.uuid4().hex
         jobs: list[Job] = []
+        reused: list[Job] = []
         for url in parsed.urls:
+            earlier = history.find_done(url, quality) if history else None
+            if earlier is not None:
+                reused.append(earlier)
+                continue
             job = Job(id=uuid.uuid4().hex, batch_id=batch_id, url=url, quality=quality,
-                      platform=guess_platform(url))
+                      platform=guess_platform(url), data_saver=data_saver)
             self._repo.add(job)
             jobs.append(job)
             self._publisher.publish(job)
         for job in jobs:
             self._enqueue(job.id)
-        return CreateResult(batch_id=batch_id, jobs=jobs, rejected=parsed.rejected)
+        return CreateResult(batch_id=batch_id, jobs=jobs, rejected=parsed.rejected, reused=reused)
 
     def cancel(self, job_id: str) -> Job:
         with self._lock:
@@ -134,6 +146,27 @@ class JobService:
         if not job.output_dir or not is_within(path, Path(job.output_dir)) or not path.is_file():
             raise NotFound("File not found")
         return path.resolve()
+
+    def mark_delivered(self, job_id: str, item_id: str, *, remove_file: bool) -> Job:
+        """A phone saved this item. With ``remove_file`` the PC copy is deleted (no second copy kept)."""
+        with self._lock:
+            job = self.get(job_id)
+            item = job.item(item_id)
+            if item is None:
+                raise NotFound("Item not found")
+            if not item.delivered:
+                if remove_file:
+                    path = self.item_file(job_id, item_id)  # raises NotFound if it is not a served file
+                    try:
+                        path.unlink()
+                    except OSError as exc:
+                        log.warning("could not remove delivered file %s: %s", path.name, exc)
+                    else:
+                        item.file_path = None
+                item.delivered = True
+                self._repo.update(job)
+        self._publisher.publish(job)
+        return job
 
     def job_files(self, job_id: str) -> list[Path]:
         job = self.get(job_id)
